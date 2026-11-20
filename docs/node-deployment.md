@@ -20,7 +20,7 @@ npm run dev:frontend
 npm run api:node
 ```
 
-單獨啟動後端前需在根目錄 `.env` 設定 `ADMIN_TOKEN`；可複製 `.env.example` 填入設定。測試 Cloudflare 模擬環境時仍可使用 `npm run db:local` 與 `npm run api:dev`。
+單獨啟動後端前需在根目錄 `.env` 設定 `ADMIN_TOKEN`；可複製 `.env.example` 填入設定。本機手動開發若不使用 Turnstile，另設 `LOCAL_DEV=true`；正式環境維持 `false` 並設定 Turnstile。測試 Cloudflare 模擬環境時仍可使用 `npm run db:local` 與 `npm run api:dev`。
 
 ## 正式 Node.js 主機
 

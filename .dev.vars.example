@@ -1,0 +1,3 @@
+# Local Cloudflare development and tests only; never deploy these values.
+LOCAL_DEV=true
+ADMIN_TOKEN=local-development-only-not-for-production

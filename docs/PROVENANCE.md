@@ -1,0 +1,9 @@
+# 來源與第三方資源
+
+- 本專案由 [popofebsdog/event-atlas](https://github.com/popofebsdog/event-atlas) 的 `43726848c22a7640482ad5dbae4ee1b8f6ba1af7` 建立，包含截至2026-11-20的三個獨立地圖工具版本。
+- 交付 repository 有自己的新 Git 歷史。只更換可移交的設定、文件及CI，不改應用程式功能。
+- 原站的帳號、正式資料、金鑰及部署權限不隨原始碼一併轉移。
+- 一般底圖來自 OpenStreetMap，衛星影像來自 Esri World Imagery；保留地圖來源標示並遵循提供者使用條件。
+- 地質圖來自經濟部地質調查及礦業管理中心的1:50,000 WMS。服務參數與限制見 geology-source.md，不將外部圖資重新包裝成專案自有資料。
+- PDF.js測試PDF來源與Apache-2.0聲明見 tests/fixtures/README.md。npm依賴授權以各套件為準，版本固定於package-lock.json。
+- 應用程式未新增開源授權；對外授權或轉讓範圍由擁有者另行決定。

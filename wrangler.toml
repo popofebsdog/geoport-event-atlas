@@ -1,0 +1,14 @@
+# Local development works with this placeholder. Set your own D1 ID before remote deployment.
+name = "geoport-event-atlas-api"
+main = "worker/index.js"
+compatibility_date = "2026-09-01"
+
+[vars]
+ALLOWED_ORIGINS = "http://localhost:5174,http://127.0.0.1:5174"
+TURNSTILE_HOSTNAMES = ""
+
+[[d1_databases]]
+binding = "DB"
+database_name = "geoport-event-atlas"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"

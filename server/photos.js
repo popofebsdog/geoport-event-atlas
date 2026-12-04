@@ -1,4 +1,6 @@
 import { InputError } from "./validation.js";
+import { recordKind } from "../shared/records.js";
+import { validateGifBytes } from "../shared/gif.js";
 export function validatePhotos(photos) {
   if (photos === undefined) return undefined;
   if (!Array.isArray(photos) || photos.length > 5)
@@ -9,9 +11,9 @@ export function validatePhotos(photos) {
     if (typeof photo !== "string" || photo.length > 1400000)
       throw new InputError("每張照片最多 1 MB");
     const match = photo.match(
-      /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/,
+      /^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/]+={0,2})$/,
     );
-    if (!match) throw new InputError("照片僅支援 JPEG、PNG、WebP");
+    if (!match) throw new InputError("媒體僅支援 JPEG、PNG、WebP、GIF");
     let bytes;
     try {
       bytes = Uint8Array.from(atob(match[2]), (c) => c.charCodeAt(0));
@@ -24,12 +26,22 @@ export function validatePhotos(photos) {
         ? signature(255, 216, 255)
         : match[1] === "image/png"
           ? signature(137, 80, 78, 71, 13, 10, 26, 10)
-          : signature(82, 73, 70, 70) &&
-            String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
+          : match[1] === "image/gif"
+            ? validGif(bytes)
+            : signature(82, 73, 70, 70) &&
+              String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
     if (!valid || bytes.length > 1024 * 1024)
       throw new InputError("照片格式或大小無效");
     return { id: crypto.randomUUID(), mime: match[1], bytes };
   });
+}
+function validGif(bytes) {
+  try {
+    validateGifBytes(bytes);
+    return true;
+  } catch {
+    return false;
+  }
 }
 export async function photoStatements(db, eventId, photos) {
   if (photos === undefined) return [];
@@ -64,5 +76,8 @@ export const eventSelect =
   "SELECT events.*, (SELECT json_group_array(id) FROM photos WHERE event_id=events.id) AS photos FROM events";
 export const eventRow = (row) => ({
   ...row,
+  record_kind: recordKind(row),
+  date_precision: row.date_precision ?? "datetime",
+  occurred_at: row.date_precision === "none" ? null : row.occurred_at,
   photos: JSON.parse(row.photos || "[]"),
 });

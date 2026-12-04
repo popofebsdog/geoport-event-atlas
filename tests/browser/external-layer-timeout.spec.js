@@ -6,6 +6,17 @@ const headers = {
   Authorization: "Bearer local-development-only-not-for-production",
 };
 async function fixture(page, request, name) {
+  await page.route("**/api/geology/legend?*", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      headers: { "Access-Control-Allow-Origin": "*" },
+      body: JSON.stringify({
+        items: [],
+        sourceUrl: "https://geomap.gsmma.gov.tw/gsb108-1/list_service.cfm",
+        scale: "1:50,000",
+      }),
+    }),
+  );
   const response = await request.post(`${API_BASE}/api/projects`, {
     headers,
     data: { name, lat: 24.204, lng: 121.005 },

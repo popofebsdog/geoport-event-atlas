@@ -1,6 +1,8 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount, watch } from "vue";
 import AtlasIcon from "./AtlasIcon.vue";
+import GeologyLegend from "./GeologyLegend.vue";
+import "../styles/map-context.css";
 const props = defineProps({
   modelValue: String,
   annotations: Boolean,
@@ -9,10 +11,19 @@ const props = defineProps({
   count: Number,
   eventCount: Number,
   disabled: Boolean,
+  showAllNames: Boolean,
+  followAnnotations: Boolean,
+  features: { type: Array, default: () => [] },
+  hiddenFeatureIds: { type: [Set, Array], default: () => [] },
+  terrainMode: { type: String, default: "2d" },
   externalLayers: { type: Array, default: () => [] },
 });
 const emit = defineEmits([
   "update:modelValue",
+  "update:showAllNames",
+  "update:followAnnotations",
+  "update:terrainMode",
+  "toggle-feature",
   "update:showAnnotations",
   "manage",
   "open-panel",
@@ -20,6 +31,11 @@ const emit = defineEmits([
   "opacity-external",
   "retry-external",
 ]);
+function featureVisible(id) {
+  return !(props.hiddenFeatureIds instanceof Set
+    ? props.hiddenFeatureIds.has(id)
+    : props.hiddenFeatureIds.includes(id));
+}
 const open = ref(""),
   panel = ref(null);
 function togglePanel(name) {
@@ -104,27 +120,50 @@ onBeforeUnmount(() => {
           <AtlasIcon name="close" />
         </button>
       </div>
-      <fieldset v-if="open === 'basemap'" class="basemap-options">
-        <legend>底圖</legend>
-        <p class="layer-help">選擇一種背景地圖</p>
-        <div class="basemap-grid">
-          <label
-            ><input
-              type="radio"
-              name="atlas-basemap"
-              :checked="modelValue === 'basic'"
-              @change="emit('update:modelValue', 'basic')"
-            /><span>基本地圖</span></label
-          ><label
-            ><input
-              type="radio"
-              name="atlas-basemap"
-              :checked="modelValue === 'satellite'"
-              @change="emit('update:modelValue', 'satellite')"
-            /><span>衛星影像</span></label
-          >
-        </div>
-      </fieldset>
+      <div v-if="open === 'basemap'">
+        <fieldset class="basemap-options">
+          <legend>底圖</legend>
+          <p class="layer-help">選擇一種背景地圖</p>
+          <div class="basemap-grid">
+            <label
+              ><input
+                type="radio"
+                name="atlas-basemap"
+                :checked="modelValue === 'basic'"
+                @change="emit('update:modelValue', 'basic')"
+              /><span>基本地圖</span></label
+            ><label
+              ><input
+                type="radio"
+                name="atlas-basemap"
+                :checked="modelValue === 'satellite'"
+                @change="emit('update:modelValue', 'satellite')"
+              /><span>衛星影像</span></label
+            >
+          </div>
+        </fieldset>
+        <fieldset class="map-view-options basemap-options">
+          <legend>地圖視角</legend>
+          <div class="basemap-grid">
+            <label
+              ><input
+                type="radio"
+                name="atlas-view"
+                :checked="terrainMode === '2d'"
+                @change="emit('update:terrainMode', '2d')"
+              /><span>2D平面</span></label
+            >
+            <label
+              ><input
+                type="radio"
+                name="atlas-view"
+                :checked="terrainMode === '3d'"
+                @change="emit('update:terrainMode', '3d')"
+              /><span>3D地形</span></label
+            >
+          </div>
+        </fieldset>
+      </div>
       <fieldset v-else-if="open === 'layers'" class="data-layer-options">
         <legend>資料圖層</legend>
         <p class="layer-help">可在底圖上同時套疊多種資料</p>
@@ -134,6 +173,14 @@ onBeforeUnmount(() => {
             <div><strong>事件</strong><small>事件固定顯示</small></div>
             <span class="ml-auto text-sm text-muted">{{ eventCount }} 筆</span>
           </div>
+          <label class="map-name-option"
+            ><input
+              type="checkbox"
+              aria-label="顯示所有名稱"
+              :checked="showAllNames"
+              @change="emit('update:showAllNames', $event.target.checked)"
+            />顯示所有名稱</label
+          >
           <div class="optional-layer">
             <label
               ><input
@@ -146,7 +193,37 @@ onBeforeUnmount(() => {
               ></label
             ><span class="ml-auto text-sm text-muted">{{ count }} 筆</span>
           </div>
+          <div class="annotation-layer-options">
+            <label
+              ><input
+                type="checkbox"
+                aria-label="地圖跟隨標註"
+                :checked="followAnnotations"
+                @change="
+                  emit('update:followAnnotations', $event.target.checked)
+                "
+              />跟隨選中紀錄的標註</label
+            >
+            <div class="annotation-visibility-list">
+              <label v-for="feature in features" :key="feature.id"
+                ><input
+                  type="checkbox"
+                  :aria-label="`顯示標註：${feature.name}`"
+                  :checked="featureVisible(feature.id)"
+                  @change="
+                    emit('toggle-feature', {
+                      id: feature.id,
+                      visible: $event.target.checked,
+                    })
+                  "
+                />{{ feature.name }}</label
+              >
+            </div>
+          </div>
         </template>
+        <p v-if="terrainMode === '3d'" class="layer-source-note">
+          地質與等高線請切回2D檢視
+        </p>
         <div
           v-for="layer in externalLayers"
           :key="layer.id"
@@ -156,6 +233,7 @@ onBeforeUnmount(() => {
             ><input
               type="checkbox"
               :aria-label="`顯示${layer.name}圖層`"
+              :disabled="terrainMode === '3d'"
               :checked="layer.enabled"
               @change="emit('toggle-external', layer.id, $event.target.checked)"
             /><span
@@ -171,7 +249,10 @@ onBeforeUnmount(() => {
             rel="noopener noreferrer"
             >{{ layer.sourceLabel }}</a
           >
-          <template v-if="layer.enabled">
+          <p v-if="layer.description" class="layer-source-note">
+            {{ layer.description }}
+          </p>
+          <template v-if="layer.enabled && terrainMode !== '3d'">
             <label class="opacity-control"
               >不透明度 <span>{{ Math.round(layer.opacity * 100) }}%</span
               ><input
@@ -201,6 +282,7 @@ onBeforeUnmount(() => {
                 重新載入
               </button>
             </div>
+            <GeologyLegend v-if="layer.legend" :state="layer.legend" />
             <a
               v-if="layer.legendUrl"
               class="external-layer-source"

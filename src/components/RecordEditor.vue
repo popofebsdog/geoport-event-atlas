@@ -1,6 +1,6 @@
 <script setup>
 import { useWorkspace } from "../composables/workspaceContext";
-import { EVENT_TYPES } from "../../shared/records";
+import { EVENT_TYPES, RECORD_KINDS } from "../../shared/records";
 import Challenge from "./Challenge.vue";
 const {
   dialog,
@@ -14,6 +14,9 @@ const {
   projects,
   eventProjectId,
   date,
+  time,
+  recordKind,
+  selectGifs,
   category,
   title,
   crs,
@@ -83,13 +86,28 @@ const {
             建立地區
           </button>
         </p>
+        <label
+          >資料分類<select v-model="recordKind" aria-label="資料分類">
+            <option
+              v-for="(label, key) in RECORD_KINDS"
+              :key="key"
+              :value="key"
+            >
+              {{ label }}
+            </option>
+          </select></label
+        >
+        <div class="field-row event-metadata-row">
+          <label>日期（選填）<input v-model="date" type="date" /></label>
+          <label
+            >時間（選填，臺灣 UTC+8）<input v-model="time" type="time"
+          /></label>
+        </div>
+        <p class="hint">
+          只有日期時請將時間留白；未記錄日期的調查或分析資料可兩欄皆留白。
+        </p>
         <div class="field-row event-metadata-row">
           <label
-            >事件時間（臺灣 UTC+8）<input
-              v-model="date"
-              type="datetime-local"
-              required /></label
-          ><label
             >事件類型<select v-model="category">
               <option
                 v-for="(label, key) in EVENT_TYPES"
@@ -201,8 +219,8 @@ const {
             v-model="url"
             type="url"
             maxlength="2048"
-            pattern="https://.*"
-            placeholder="https://..."
+            pattern="https?://.*"
+            placeholder="https://... 或 http://..."
         /></label>
         <label
           >上傳照片（最多 5 張）<input
@@ -215,6 +233,14 @@ const {
         <p class="hint">
           JPEG、PNG、WebP，原始照片每張 10 MB 內；自動縮圖後上傳，網址可留白。
         </p>
+        <label
+          >上傳 GIF 動畫<input
+            type="file"
+            accept="image/gif"
+            :disabled="photoBusy || busy"
+            @change="selectGifs"
+        /></label>
+        <p class="hint">GIF 保留動畫，單檔 1 MB 內；與照片合計最多 5 張。</p>
         <p v-if="photoBusy" role="status">正在處理照片…</p>
         <div class="photo-thumbnails">
           <figure v-for="(photo, index) in photos" :key="photo">

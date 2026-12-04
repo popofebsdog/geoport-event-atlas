@@ -38,5 +38,26 @@ export function addZoomControls(map, onFit, label = "專案範圍") {
     onFit();
   });
   control.getContainer().append(button);
-  L.control.scale({ position: "bottomleft", imperial: false }).addTo(map);
+  L.control
+    .scale({
+      position: "bottomleft",
+      imperial: false,
+      maxWidth: 180,
+      updateWhenIdle: false,
+    })
+    .addTo(map);
+  const North = L.Control.extend({
+    options: { position: "topleft" },
+    onAdd() {
+      const north = L.DomUtil.create("div", "map-north-control");
+      north.setAttribute("role", "img");
+      north.setAttribute("aria-label", "指北針");
+      north.title = "北方（2D 地圖維持北向上）";
+      north.innerHTML =
+        '<span aria-hidden="true">N</span><svg viewBox="0 0 24 32" width="20" height="28" aria-hidden="true"><path d="M12 1 23 30 12 23 1 30Z" fill="white" stroke="currentColor" stroke-width="1.5"/><path d="M12 1V23L1 30Z" fill="currentColor"/></svg>';
+      L.DomEvent.disableClickPropagation(north);
+      return north;
+    },
+  });
+  new North().addTo(map);
 }

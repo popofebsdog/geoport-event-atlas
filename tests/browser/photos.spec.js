@@ -1,3 +1,4 @@
+import {fillRecordDate} from "./support/forms";
 import { API_BASE, UI_ORIGIN } from "./support/api";
 import { test, expect } from "@playwright/test";
 const headers = {
@@ -22,7 +23,7 @@ test("upload photo without URL, view it, edit and remove it on desktop and mobil
     await page
       .getByRole("button", { name: "＋ 新增事件", exact: true })
       .click();
-    await page.getByLabel("事件時間（臺灣 UTC+8）").fill("2026-09-13T14:07");
+    await fillRecordDate(page, "2026-09-13T14:07");
     await page.getByLabel("事件名稱", { exact: true }).fill("梅花颱風強降雨");
     await page
       .getByLabel("事件敘述", { exact: true })

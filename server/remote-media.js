@@ -73,6 +73,14 @@ async function remote(
 }
 
 export async function inspectMedia(value, blockedHost, publicFetch = fetch) {
+  let source;
+  try {
+    source = new URL(value);
+  } catch {
+    /* publicURL reports the invalid source below. */
+  }
+  if (source?.protocol === "http:" && !source.username && !source.password)
+    return { kind: "external", reason: "http", verified: true };
   let response = await remote(value, { blockedHost, publicFetch });
   if ([403, 405, 501].includes(response.status)) {
     await response.body?.cancel();

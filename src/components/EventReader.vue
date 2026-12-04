@@ -1,5 +1,13 @@
 <script setup>
-import { ref, computed, watch, nextTick, defineAsyncComponent } from "vue";
+import {
+  ref,
+  computed,
+  watch,
+  nextTick,
+  defineAsyncComponent,
+  onMounted,
+  onBeforeUnmount,
+} from "vue";
 import { useWorkspace } from "../composables/workspaceContext";
 import { api, photoUrl, pdfUrl } from "../services/api";
 import { linkedMedia, pdfPage } from "../lib/media";
@@ -16,6 +24,7 @@ const {
   readTourEvent,
   overviewEvents,
   dateFormat,
+  closeReader,
 } = useWorkspace();
 const readerDialog = ref(null),
   embedLoading = ref(false),
@@ -62,17 +71,30 @@ watch(activeEvent, async (event) => {
       })
       .catch(() => {});
   await nextTick();
-  readerDialog.value?.showModal();
+  readerDialog.value
+    ?.querySelector('[aria-label="關閉事件網頁"]')
+    ?.focus({ preventScroll: true });
 });
+function escapeReader(event) {
+  if (
+    event.key === "Escape" &&
+    activeEvent.value &&
+    !document.querySelector("dialog[open]")
+  )
+    closeReader();
+}
+onMounted(() => document.addEventListener("keydown", escapeReader));
+onBeforeUnmount(() => document.removeEventListener("keydown", escapeReader));
 </script>
 
 <template>
-  <dialog
+  <section
     v-if="activeEvent"
     ref="readerDialog"
     class="reader-dialog"
     :class="{ 'reader-wide': readerWide }"
-    @close="activeEvent = null"
+    role="dialog"
+    aria-modal="false"
     aria-label="事件網頁閱讀區"
   >
     <section
@@ -83,15 +105,15 @@ watch(activeEvent, async (event) => {
     >
       <header>
         <div>
-          <time>{{ dateFormat(activeEvent.occurred_at) }}</time>
+          <time>{{
+            dateFormat(activeEvent.occurred_at, activeEvent.date_precision)
+          }}</time>
           <h2>{{ activeEvent.title }}</h2>
         </div>
         <div class="reader-actions">
           <button @click="readerWide = !readerWide" :aria-expanded="readerWide">
             {{ readerWide ? "縮回閱讀區" : "展開閱讀區" }}</button
-          ><button @click="activeEvent = null" aria-label="關閉事件網頁">
-            ×
-          </button>
+          ><button @click="closeReader" aria-label="關閉事件網頁">×</button>
         </div>
       </header>
       <EventTour
@@ -171,16 +193,20 @@ watch(activeEvent, async (event) => {
         <div v-if="activeMedia.kind === 'external'" class="external-fallback">
           <h3>
             {{
-              activeMedia.reason === "file"
-                ? "此檔案請使用原始連結開啟"
-                : "此網站限制內嵌顯示"
+              activeMedia.reason === "http"
+                ? "此來源使用 HTTP 網址"
+                : activeMedia.reason === "file"
+                  ? "此檔案請使用原始連結開啟"
+                  : "此網站限制內嵌顯示"
             }}
           </h3>
           <p>
             {{
-              activeMedia.reason === "file"
-                ? "這個檔案格式尚不支援直接預覽，可在原網站或合適的閱讀工具開啟。"
-                : "原網站只允許從自己的頁面顯示內容，請在新分頁閱讀完整資料。"
+              activeMedia.reason === "http"
+                ? "此來源需在原網站開啟，以保留來源的連線方式。"
+                : activeMedia.reason === "file"
+                  ? "這個檔案格式尚不支援直接預覽，可在原網站或合適的閱讀工具開啟。"
+                  : "原網站只允許從自己的頁面顯示內容，請在新分頁閱讀完整資料。"
             }}
           </p>
           <a
@@ -247,5 +273,5 @@ watch(activeEvent, async (event) => {
         ></iframe>
       </div>
     </section>
-  </dialog>
+  </section>
 </template>

@@ -1,8 +1,11 @@
 <script setup>
 import { useWorkspace } from "../composables/workspaceContext";
-import { EVENT_TYPES } from "../../shared/records";
+import { recordVisual } from "../lib/timeline";
+import { EVENT_TYPES, RECORD_KINDS } from "../../shared/records";
 const {
   events,
+  kindEvents,
+  activeRecordKind,
   visibleEvents,
   hasFilters,
   filterCategory,
@@ -24,10 +27,13 @@ const {
 <template>
   <div>
     <div class="timeline-label">
-      <h2>事件時間軸</h2>
+      <h2>{{ RECORD_KINDS[activeRecordKind] }}</h2>
       <small
         >{{ hasFilters ? visibleEvents.length + "/" : ""
-        }}{{ events.length }} 筆 · 由舊到新</small
+        }}{{ kindEvents.length }} 筆 ·
+        {{
+          activeRecordKind === "event" ? "由舊到新" : "按紀錄日期排列"
+        }}</small
       >
     </div>
     <div class="event-pick-container">
@@ -78,11 +84,15 @@ const {
       >
         <button
           class="event-card"
-          :class="{ chosen: focusedEventId === event.id }"
+          :class="[
+            { chosen: focusedEventId === event.id },
+            'record-kind-' + recordVisual(event).kind,
+          ]"
+          :style="{ '--record-color': recordVisual(event).color }"
           :aria-current="focusedEventId === event.id ? 'step' : undefined"
           @click="view(event)"
         >
-          <time>{{ dateFormat(event.occurred_at) }}</time
+          <time>{{ dateFormat(event.occurred_at, event.date_precision) }}</time
           ><span class="event-type-badge">{{
             EVENT_TYPES[event.category || "other"]
           }}</span>
@@ -125,11 +135,11 @@ const {
         </div>
       </li>
     </ol>
-    <p v-if="events.length && !visibleEvents.length" class="empty-small">
+    <p v-if="kindEvents.length && !visibleEvents.length" class="empty-small">
       沒有符合篩選條件的事件。可展開篩選紀錄並清除條件。
     </p>
-    <div v-if="!events.length" class="empty-small">
-      <p>尚無事件</p>
+    <div v-if="!kindEvents.length" class="empty-small">
+      <p>{{ activeRecordKind === "event" ? "尚無事件" : "尚無此類資料" }}</p>
       <p class="hint">新增調查、雨量站或災害紀錄，並為每張圖卡設定位置。</p>
     </div>
   </div>

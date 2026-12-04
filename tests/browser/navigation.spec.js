@@ -1,3 +1,4 @@
+import {fillRecordDate} from "./support/forms";
 import { API_BASE, UI_ORIGIN } from "./support/api";
 import { openAnnotations } from "./support/maps";
 import { test, expect } from "@playwright/test";
@@ -291,7 +292,7 @@ test("a delayed event save does not navigate back or insert its record into anot
       .getByRole("button", { name: "＋ 新增事件", exact: true })
       .click();
     await page.getByLabel("事件名稱", { exact: true }).fill("留在 A 的事件");
-    await page.getByLabel("事件時間（臺灣 UTC+8）").fill("2026-11-19T15:00");
+    await fillRecordDate(page, "2026-11-19T15:00");
     await page
       .locator("dialog[open]")
       .getByLabel("管理員金鑰", { exact: true })

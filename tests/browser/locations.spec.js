@@ -1,3 +1,4 @@
+import {fillRecordDate} from "./support/forms";
 import { API_BASE, UI_ORIGIN } from "./support/api";
 import { test, expect } from "@playwright/test";
 const headers = {
@@ -35,7 +36,7 @@ test("regions stay projects; station observations are coordinate-bearing events 
       .fill("local-development-only-not-for-production");
     await page.getByLabel("緯度 Latitude").fill("24.91");
     await page.getByLabel("經度 Longitude").fill("121.44");
-    await page.getByLabel("事件時間（臺灣 UTC+8）").fill("2026-11-19T20:00");
+    await fillRecordDate(page, "2026-11-19T20:00");
     await page
       .getByLabel("事件名稱", { exact: true })
       .fill("有座標的雨量站事件");
@@ -91,7 +92,7 @@ test("regions stay projects; station observations are coordinate-bearing events 
     await expect(page.getByLabel("所屬地區專案")).toHaveValue(project.id);
     await expect(page.getByLabel("緯度 Latitude")).toHaveValue(pickedLat);
     await expect(page.getByLabel("經度 Longitude")).toHaveValue(pickedLng);
-    await page.getByLabel("事件時間（臺灣 UTC+8）").fill("2026-11-19T21:00");
+    await fillRecordDate(page, "2026-11-19T21:00");
     await page.getByLabel("事件名稱", { exact: true }).fill("地圖選點事件");
     await page.getByRole("button", { name: "儲存並公開", exact: true }).click();
     await expect(

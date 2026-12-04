@@ -5,8 +5,13 @@ import {
   eventSelect,
   eventRow,
 } from "./photos.js";
-import { readAnnotations } from "../shared/annotations.js";
+import {
+  readAnnotations,
+  normalizeAnnotationStyle,
+  normalizeAnnotationUpdate,
+} from "../shared/annotations.js";
 import { inspectMedia, pdfResponse, MediaError } from "./remote-media.js";
+import { geologyLegend, GeologyError } from "./geology.js";
 
 export default {
   async fetch(request, env) {
@@ -46,6 +51,8 @@ export default {
       }
       if (request.method === "GET" && path === "/api/health")
         return json({ ok: true });
+      if (request.method === "GET" && path === "/api/geology/legend")
+        return json(await geologyLegend(url.searchParams, env.PUBLIC_FETCH));
       const documentMatch = path.match(
         /^\/api\/events\/([a-zA-Z0-9-]{1,64})\/(media|pdf)$/,
       );
@@ -112,9 +119,7 @@ export default {
           .bind(featureMatch[1], offset)
           .all();
         return json({
-          items: results
-            .slice(0, 100)
-            .map((row) => ({ ...row, geometry: JSON.parse(row.geometry) })),
+          items: results.slice(0, 100).map(featureRow),
           next: results.length > 100 ? offset + 100 : null,
         });
       }
@@ -175,6 +180,7 @@ export default {
         if (!(await verifyChallenge(body.token, request, env)))
           return json({ error: "驗證未完成或已過期，請重新驗證" }, 403);
         if (featureMatch) {
+          await validateAssociations(env.DB, featureMatch[1], fields);
           const created_at = new Date().toISOString();
           const items = fields.map((field) => ({
             id: crypto.randomUUID(),
@@ -185,7 +191,7 @@ export default {
           await env.DB.batch(
             items.map((item) =>
               env.DB.prepare(
-                "INSERT INTO project_features (id,project_id,name,description,geometry,created_at) VALUES (?,?,?,?,?,?)",
+                "INSERT INTO project_features (id,project_id,name,description,geometry,created_at,event_id,style) VALUES (?,?,?,?,?,?,?,?)",
               ).bind(
                 item.id,
                 item.project_id,
@@ -193,6 +199,8 @@ export default {
                 item.description,
                 JSON.stringify(item.geometry),
                 created_at,
+                item.event_id,
+                JSON.stringify(item.style),
               ),
             ),
           );
@@ -202,13 +210,13 @@ export default {
           now = new Date().toISOString();
         if (match) {
           const insert = env.DB.prepare(
-            "INSERT INTO events (id,project_id,title,description,occurred_at,url,created_at,lat,lng,category,source,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO events (id,project_id,title,description,occurred_at,url,created_at,lat,lng,category,source,updated_at,record_kind,date_precision) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
           ).bind(
             id,
             match[1],
             fields.title,
             fields.description,
-            fields.occurred_at,
+            fields.occurred_at ?? "",
             fields.url,
             now,
             fields.lat,
@@ -216,6 +224,8 @@ export default {
             fields.category,
             fields.source,
             now,
+            fields.record_kind,
+            fields.date_precision,
           );
           await env.DB.batch([
             insert,
@@ -254,8 +264,52 @@ export default {
         )
           return json({ error: "需要管理員權限" }, 403);
         if (removal[1] === "features") {
-          if (request.method !== "DELETE")
-            return json({ error: "標註僅支援刪除後重新繪製" }, 405);
+          if (request.method === "PUT") {
+            if (
+              !request.headers.get("content-type")?.includes("application/json")
+            )
+              return json({ error: "需使用 JSON" }, 415);
+            let body;
+            try {
+              body = JSON.parse(await readLimited(request, 24000));
+            } catch (error) {
+              if (error instanceof InputError) throw error;
+              throw new InputError("JSON 格式錯誤");
+            }
+            const existing = await env.DB.prepare(
+              "SELECT * FROM project_features WHERE id=?",
+            )
+              .bind(removal[2])
+              .first();
+            if (!existing)
+              return json({ error: "標註已不存在，請重新整理" }, 404);
+            let fields;
+            try {
+              fields = normalizeAnnotationUpdate(body, featureRow(existing));
+            } catch (error) {
+              throw new InputError(error.message);
+            }
+            await validateAssociations(env.DB, existing.project_id, [fields]);
+            const result = await env.DB.prepare(
+              "UPDATE project_features SET name=?,description=?,event_id=?,style=? WHERE id=?",
+            )
+              .bind(
+                fields.name,
+                fields.description,
+                fields.event_id,
+                JSON.stringify(fields.style),
+                removal[2],
+              )
+              .run();
+            if (!result.meta.changes)
+              return json({ error: "標註已不存在，請重新整理" }, 404);
+            const row = await env.DB.prepare(
+              "SELECT * FROM project_features WHERE id=?",
+            )
+              .bind(removal[2])
+              .first();
+            return json(featureRow(row));
+          }
           const result = await env.DB.prepare(
             "DELETE FROM project_features WHERE id=?",
           )
@@ -283,7 +337,16 @@ export default {
           if (!body || typeof body !== "object")
             throw new InputError("資料格式錯誤");
           const isEvent = removal[1] === "events";
-          const f = isEvent ? validateEvent(body) : validateProject(body);
+          const existing = isEvent
+            ? await env.DB.prepare("SELECT * FROM events WHERE id=?")
+                .bind(removal[2])
+                .first()
+            : null;
+          if (isEvent && !existing)
+            return json({ error: "紀錄已不存在，請重新整理" }, 404);
+          const f = isEvent
+            ? validateEvent(body, existing)
+            : validateProject(body);
           const photoOps = isEvent
             ? await photoStatements(
                 env.DB,
@@ -293,11 +356,11 @@ export default {
             : [];
           const update = isEvent
             ? env.DB.prepare(
-                "UPDATE events SET title=?, description=?, occurred_at=?, url=?, lat=CASE WHEN ? THEN ? ELSE lat END, lng=CASE WHEN ? THEN ? ELSE lng END, category=CASE WHEN ? THEN ? ELSE category END, source=CASE WHEN ? THEN ? ELSE source END, updated_at=? WHERE id=?",
+                "UPDATE events SET title=?, description=?, occurred_at=?, url=?, lat=CASE WHEN ? THEN ? ELSE lat END, lng=CASE WHEN ? THEN ? ELSE lng END, category=CASE WHEN ? THEN ? ELSE category END, source=CASE WHEN ? THEN ? ELSE source END, record_kind=?, date_precision=?, updated_at=? WHERE id=?",
               ).bind(
                 f.title,
                 f.description,
-                f.occurred_at,
+                f.occurred_at ?? "",
                 f.url,
                 body.lat !== undefined ? 1 : 0,
                 f.lat,
@@ -307,6 +370,8 @@ export default {
                 f.category,
                 body.source !== undefined ? 1 : 0,
                 f.source,
+                f.record_kind,
+                f.date_precision,
                 new Date().toISOString(),
                 removal[2],
               )
@@ -320,13 +385,6 @@ export default {
                 f.kind,
                 removal[2],
               );
-          if (
-            isEvent &&
-            !(await env.DB.prepare("SELECT id FROM events WHERE id=?")
-              .bind(removal[2])
-              .first())
-          )
-            return json({ error: "紀錄已不存在，請重新整理" }, 404);
           const [result] = await env.DB.batch([update, ...photoOps]);
           if (!result.meta.changes)
             return json({ error: "紀錄已不存在，請重新整理" }, 404);
@@ -349,6 +407,8 @@ export default {
       }
       return json({ error: "找不到此 API" }, 404);
     } catch (error) {
+      if (error instanceof GeologyError)
+        return json({ error: error.message }, error.status);
       if (error instanceof MediaError)
         return json({ error: error.message }, error.status);
       if (error instanceof InputError)
@@ -361,6 +421,27 @@ export default {
     }
   },
 };
+function featureRow(row) {
+  return {
+    ...row,
+    geometry: JSON.parse(row.geometry),
+    event_id: row.event_id ?? null,
+    style: normalizeAnnotationStyle(
+      row.style ? JSON.parse(row.style) : undefined,
+    ),
+  };
+}
+async function validateAssociations(db, projectId, fields) {
+  for (const eventId of new Set(
+    fields.map((field) => field.event_id).filter(Boolean),
+  )) {
+    const event = await db
+      .prepare("SELECT id FROM events WHERE id=? AND project_id=?")
+      .bind(eventId, projectId)
+      .first();
+    if (!event) throw new InputError("關聯紀錄需屬於同一專案");
+  }
+}
 function pageOffset(url) {
   const value = Number(url.searchParams.get("offset") || 0);
   if (!Number.isSafeInteger(value) || value < 0 || value > 100000)

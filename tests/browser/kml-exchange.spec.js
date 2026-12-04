@@ -2,6 +2,7 @@ import { API_BASE, UI_ORIGIN } from "./support/api";
 import { openAnnotations } from "./support/maps";
 import { test, expect } from "@playwright/test";
 import { readKmz, writeKmz } from "../../shared/kml.js";
+import { DEFAULT_ANNOTATION_STYLE } from "../../shared/annotations.js";
 const headers = {
   Origin: UI_ORIGIN,
   Authorization: "Bearer local-development-only-not-for-production",
@@ -88,7 +89,7 @@ test("KMZ imports project annotation cards and exports selectable KMZ without cr
     expect(file.suggestedFilename()).toMatch(/\.kmz$/);
     const { readFile } = await import("node:fs/promises");
     expect(readKmz(new Uint8Array(await readFile(await file.path())))).toEqual(
-      features,
+      features.map(feature => ({ ...feature, event_id: null, style: { ...DEFAULT_ANNOTATION_STYLE } })),
     );
   } finally {
     await fetch(`${API_BASE}/api/projects/${project.id}`, {

@@ -1,5 +1,6 @@
 <script setup>
-import { provide } from "vue";
+import { provide, defineAsyncComponent } from "vue";
+import { RECORD_KINDS } from "../shared/records";
 import { useAtlasWorkspace } from "./composables/useAtlasWorkspace";
 import { workspaceKey } from "./composables/workspaceContext";
 import AtlasIcon from "./components/AtlasIcon.vue";
@@ -15,6 +16,17 @@ const workspace = useAtlasWorkspace();
 provide(workspaceKey, workspace);
 const {
   selected,
+  activeRecordKind,
+  kindCounts,
+  setRecordKind,
+  activeEvent,
+  readerWide,
+  showAllNames,
+  followAnnotations,
+  hiddenFeatureIds,
+  displayFeatures,
+  toggleFeature,
+  terrainMode,
   selectedId,
   projects,
   events,
@@ -99,6 +111,27 @@ const {
         ＋ 新增事件
       </button>
     </nav>
+    <nav class="record-kind-tabs" role="tablist" aria-label="資料分類">
+      <button
+        v-for="(label, kind, index) in RECORD_KINDS"
+        :key="kind"
+        role="tab"
+        :aria-label="label"
+        :aria-selected="activeRecordKind === kind"
+        :tabindex="activeRecordKind === kind ? 0 : -1"
+        @click="setRecordKind(kind)"
+        @keydown.right.prevent="
+          setRecordKind(Object.keys(RECORD_KINDS)[(index + 1) % 4]);
+          $event.currentTarget.parentElement.children[(index + 1) % 4].focus();
+        "
+        @keydown.left.prevent="
+          setRecordKind(Object.keys(RECORD_KINDS)[(index + 3) % 4]);
+          $event.currentTarget.parentElement.children[(index + 3) % 4].focus();
+        "
+      >
+        {{ label }}<span aria-hidden="true">{{ kindCounts[kind] }}</span>
+      </button>
+    </nav>
     <div class="mobile-workspace-tabs" role="group" aria-label="專案檢視">
       <button
         :aria-pressed="mobileTab === 'map'"
@@ -120,7 +153,11 @@ const {
     </div>
     <main
       class="workspace project-workspace"
-      :class="{ 'mobile-show-sidebar': mobileTab === 'sidebar' }"
+      :class="{
+        'mobile-show-sidebar': mobileTab === 'sidebar',
+        'has-reader': !!activeEvent,
+        'reader-expanded': !!activeEvent && readerWide,
+      }"
       :aria-busy="busy"
     >
       <aside class="timeline-panel" aria-label="專案事件時間軸">
@@ -150,6 +187,18 @@ const {
           <div id="map"></div>
           <MapLayers
             :model-value="baseMap"
+            :show-all-names="showAllNames"
+            :follow-annotations="followAnnotations"
+            :features="features"
+            :hidden-feature-ids="hiddenFeatureIds"
+            :terrain-mode="terrainMode"
+            @update:show-all-names="showAllNames = $event"
+            @update:follow-annotations="followAnnotations = $event"
+            @toggle-feature="toggleFeature"
+            @update:terrain-mode="
+              terrainMode = $event;
+              annotationsPanelOpen = false;
+            "
             :external-layers="externalLayers"
             annotations
             :annotations-open="annotationsPanelOpen"
@@ -164,6 +213,7 @@ const {
             @update:show-annotations="showAnnotations = $event"
             @open-panel="annotationsPanelOpen = false"
             @manage="
+              terrainMode = '2d';
               mobileTab = 'map';
               mapMode = 'browse';
               showAnnotations = true;
@@ -201,6 +251,10 @@ const {
               :map="mapRef"
               :project-id="selectedId"
               :features="features"
+              :events="events"
+              :display-features="displayFeatures"
+              :hidden-feature-ids="hiddenFeatureIds"
+              @visibility-change="toggleFeature"
               :visible="showAnnotations"
               v-model:admin-key="adminKey"
               @drawing-change="annotationInteraction"
@@ -219,6 +273,7 @@ const {
         <EventTour
           v-if="
             visibleEvents.length &&
+            !activeEvent &&
             !annotationDrawing &&
             !annotationsPanelOpen &&
             mapMode === 'browse'
@@ -231,6 +286,7 @@ const {
           @read="view"
         />
       </section>
+      <EventReader />
     </main>
   </template>
   <section v-else class="missing-project">
@@ -301,5 +357,4 @@ const {
       </div>
     </form>
   </dialog>
-  <EventReader />
 </template>

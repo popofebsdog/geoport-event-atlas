@@ -12,6 +12,17 @@ test("basemaps are exclusive while geology and annotations are independent overl
   page,
   request,
 }) => {
+  await page.route("**/api/geology/legend?*", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      headers: { "Access-Control-Allow-Origin": "*" },
+      body: JSON.stringify({
+        items: [],
+        sourceUrl: "https://geomap.gsmma.gov.tw/gsb108-1/list_service.cfm",
+        scale: "1:50,000",
+      }),
+    }),
+  );
   const project = await request
     .post(`${API_BASE}/api/projects`, {
       headers,

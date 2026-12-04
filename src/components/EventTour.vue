@@ -35,7 +35,7 @@ function step(direction) {
       <template v-if="current"
         ><div class="event-tour-time">
           <time :datetime="current.occurred_at">{{
-            formatEventTime(current.occurred_at)
+            formatEventTime(current.occurred_at, current.date_precision)
           }}</time
           ><small v-if="current.lat == null">沿用地區座標</small>
         </div>

@@ -1,11 +1,32 @@
 # GeoPORT 事件地圖
 
-可獨立接手、啟動與部署的 WebGIS 事件紀錄平台，使用 **Vue 3、Tailwind CSS、Leaflet、Node.js 與 SQLite**，亦保留 Cloudflare Workers／D1 部署選項。
+可獨立接手、啟動與部署的 WebGIS 事件紀錄平台，使用 **Vue 3、Tailwind CSS、Leaflet、Node.js、Express 5 與 SQLite**，亦保留 Cloudflare Workers／D1 部署選項。
 
 - 地區專案與事件時間軸，支援座標選點、WGS84／TWD97 輸入、日期與類型篩選及逐筆導覽。
 - 地圖有三個獨立入口：**底圖**（一般／衛星）、**圖層**（固定事件、可選標註及官方地質圖）、**建立標註**（點線面、KML／KMZ 匯入匯出）。
 - 網頁、圖片、照片與 PDF 閱讀，保留 PDF 指定頁碼及來源網站的分享／內嵌限制。
 - 管理員驗證、網站驗證、照片持久保存與資料庫版本遷移。
+
+## 程式架構
+
+前端元件、操作邏輯、API服務與CSS分開維護；Node.js使用Express Router與middleware，後端依路由、控制器、業務服務分層。Cloudflare入口共用相同控制器與服務，不另寫第二套CRUD。
+
+```text
+src/components/           前端Vue元件
+src/composables/          工作區與地圖操作邏輯
+src/services/             前端API呼叫
+src/styles/               基礎、版面與元件CSS
+server/express-app.js      Express應用工廠
+server/node.js             Node啟動與資料庫生命週期
+server/routes/             Express路由與共享路由定義
+server/controllers/        HTTP輸入、驗證與回應
+server/services/           業務邏輯與資料庫交易
+server/middleware/         共用權限、來源、body及錯誤規則
+server/adapters/            Node與Web串流橋接
+server/app.js              Cloudflare共用Fetch入口
+```
+
+詳見[架構文件](docs/architecture.md)。
 
 ## 立即啟動
 

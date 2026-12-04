@@ -2,7 +2,7 @@
 
 ## 交付內容
 
-此 repository 是可獨立啟動的新專案，來源為事件地圖正式版程式碼；功能含總覽、事件時間軸、三個地圖工具、標註 KML／KMZ、官方地質圖、照片與 PDF。前端、兩種後端、資料庫 migrations、測試、設定範例與部署文件完整納入。
+此 repository 是可獨立啟動的新專案，來源為事件地圖正式版程式碼；功能含總覽、事件時間軸、三個地圖工具、標註 KML／KMZ、官方地質圖、照片與 PDF。前端、CSS、Express後端／Worker相容入口、資料庫 migrations、測試、設定範例與部署文件完整納入。
 
 新 Git 歷史由本次移交版本開始。沒有複製環境金鑰、正式資料庫、照片資料、瀏覽器狀態、node_modules、dist、原作者的工作暫存或自動建立原站金鑰的腳本。原站繼續運作，新專案預設不連接其 API／D1。
 
@@ -72,3 +72,7 @@ npx wrangler d1 export DB --remote --output /secure/path/atlas-backup.sql
 - Dockerfile 已提供，這次交付不宣稱 Docker 映像已實測建置。
 
 本次驗證結果記錄在 docs/DELIVERY.md，包含乾淨安裝、兩種後端測試及新 repository 的 CI。
+
+## 2026-12-04 架構先行整理
+
+Node後端依使用者要求改為Express 5，控制器與業務邏輯共用且分檔；Vue元件CSS移到獨立檔案。此調整不變更資料庫來源或原站帳號。PDF意見修正的工作階段與未完成驗收分別記錄在docs/specs/，不能僅因架構測試通過就視為所有PDF需求完成。

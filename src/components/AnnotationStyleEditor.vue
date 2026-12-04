@@ -93,40 +93,4 @@ function update(key, value) {
   </fieldset>
 </template>
 
-<style scoped>
-.annotation-style-editor {
-  margin: 16px 0;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  min-width: 0;
-}
-.annotation-style-editor legend {
-  font-weight: 600;
-  padding: 0 4px;
-}
-.annotation-style-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-.annotation-style-fields label {
-  min-width: 0;
-  margin: 0;
-}
-.annotation-style-fields input,
-.annotation-style-fields select {
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
-}
-.annotation-style-fields input[type="color"] {
-  padding: 4px;
-  cursor: pointer;
-}
-.annotation-style-editor .hint {
-  margin-bottom: 0;
-  font-size: 12px;
-  line-height: 20px;
-}
-</style>
+<style src="../styles/components/annotation-style-editor.css" scoped></style>

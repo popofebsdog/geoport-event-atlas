@@ -1,9 +1,9 @@
 # GeoPORT Event Atlas
 
-這是獨立事件地圖專案，不是另一個 GeoPort 災情蒐集系統。依本 repository 實際架構維護，不加入 Sequelize、Express 或其他框架來替換現有實作。
+這是獨立事件地圖專案，不是另一個 GeoPort 災情蒐集系統。依使用者2026-12-04明確要求，Node.js後端採Express 5；保留SQLite與Cloudflare相容入口，不因框架整理更換資料來源。
 
-- 前端：Vue 3 + Vite + Tailwind CSS + Leaflet，入口 src/App.vue。
-- API：server/app.js 共用邏輯，server/node.js 為 Node 原生 HTTP + SQLite 入口，worker/index.js 為 Cloudflare Workers + D1 入口。
+- 前端：Vue 3 + Vite + Tailwind CSS + Leaflet，入口 src/App.vue；元件CSS置src/styles/components並以SFC style src引用，保留原scoped/global。
+- API：server/express-app.js為Express app factory，server/node.js負責啟動與DB生命週期，server/routes/express.js註冊原生Express路由；server/routes/api.js、controllers/、services/、middleware/共用，server/app.js為薄Fetch dispatcher，worker/index.js為Workers/D1入口。
 - 兩種後端維持相同 API／驗證規則；修改共用行為需驗證兩種執行方式。
 - API 前綴 /api，資料庫版本在 migrations/，不得重建或清空既有資料。
 - 地圖底圖／資料圖層／建立標註是三個獨立入口。事件固定顯示，標註及地質圖可選；標註交換用 KML／KMZ，API 幾何使用 GeoJSON。

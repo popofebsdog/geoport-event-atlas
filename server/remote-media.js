@@ -47,10 +47,19 @@ function publicURL(value, blockedHost) {
 }
 async function remote(
   value,
-  { method = "HEAD", range, blockedHost, publicFetch = fetch } = {},
+  {
+    method = "HEAD",
+    range,
+    blockedHost,
+    publicFetch = fetch,
+    signal: callerSignal,
+  } = {},
 ) {
   let url = publicURL(value, blockedHost);
-  const signal = AbortSignal.timeout(12000);
+  const deadline = AbortSignal.timeout(12000);
+  const signal = callerSignal
+    ? AbortSignal.any([callerSignal, deadline])
+    : deadline;
   for (let redirects = 0; redirects < 4; redirects++) {
     const headers = new Headers({
       Accept: "application/pdf,image/*,text/html;q=0.8,*/*;q=0.5",
@@ -120,6 +129,7 @@ export async function pdfResponse(
     range,
     blockedHost: new URL(request.url).hostname,
     publicFetch,
+    signal: request.signal,
   });
   if (response.status === 416) {
     await response.body?.cancel();

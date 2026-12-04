@@ -122,17 +122,4 @@ onBeforeUnmount(() => { disposed = true; disposeScene(); });
   </section>
 </template>
 
-<style scoped>
-.terrain-view { position: absolute; inset: 0; z-index: 250; background: var(--surface, #fff); }
-.terrain-canvas { width: 100%; height: 100%; }
-.terrain-status { position: absolute; top: 4.5rem; right: 1rem; max-width: min(22rem, calc(100% - 2rem)); padding: .75rem; background: var(--surface, #fff); color: var(--ink, #202124); border: 1px solid var(--line, #e5e7eb); border-radius: .5rem; box-shadow: 0 2px 8px #0002; font-size: .875rem; line-height: 1.5; }
-.terrain-status p { margin: 0 0 .5rem; }
-.terrain-status summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; font-weight: 600; }
-.terrain-status button { min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid var(--line, #e5e7eb); border-radius: .5rem; background: var(--surface, #fff); color: var(--accent, #1967d2); cursor: pointer; }
-.terrain-status button:focus-visible, .terrain-keyboard-records button:focus-visible { outline: 2px solid var(--accent, #1967d2); outline-offset: 2px; }
-.terrain-keyboard-records { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.terrain-keyboard-records:focus-within { width: auto; height: auto; clip-path: none; left: 1rem; bottom: 1rem; list-style: none; padding: .5rem; background: white; }
-.terrain-keyboard-records button, :deep(.terrain-record-link) { min-height: 2.75rem; display: block; border: 0; background: white; color: var(--ink, #202124); padding: .5rem; cursor: pointer; }
-:deep(.maplibregl-ctrl-group button) { width: 2.75rem; height: 2.75rem; }
-:deep(.maplibregl-popup-content) { padding: .25rem; border-radius: .5rem; }
-</style>
+<style src="../styles/components/terrain-view.css" scoped></style>

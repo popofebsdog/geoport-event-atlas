@@ -1,6 +1,6 @@
-# 獨立 Node.js 部署
+# Node.js／Express部署
 
-來源公開站使用 GitHub Pages + Cloudflare Workers / D1；新專案尚未部署正式服務。本後端是另一個可獨立部署的選項，啟動時建立自己的 SQLite，不會自動搬移正式站資料。
+來源公開站使用 GitHub Pages + Cloudflare Workers / D1；新專案尚未部署正式服務。本Express後端是另一個可獨立部署的選項，啟動時建立自己的 SQLite，不會自動搬移正式站資料。
 
 ## 開發
 
@@ -34,7 +34,7 @@ npm run build
 NODE_ENV=production npm start
 ```
 
-前端與 API 可由同一個 Node 程序提供，API 前綴仍為 `/api`。`DB_PATH` 指向持久磁碟（預設 `data/atlas.sqlite`）。正式環境必須指定 HTTPS 公開網址，且不會因 `LOCAL_DEV=true` 或偽造 Host 而略過驗證。
+前端與 API 可由同一個Express應用／Node程序提供，API 前綴仍為 `/api`。`DB_PATH` 指向持久磁碟（預設 `data/atlas.sqlite`）。正式環境必須指定 HTTPS 公開網址，且不會因 `LOCAL_DEV=true` 或偽造 Host 而略過驗證。
 
 SQLite 在此 Node 版本仍可能顯示 experimental 警告；部署前請固定並驗證 Node 版本。單機 SQLite 適合此平台現有的輕量使用規模，不把同一個檔案掛載給多台主機同時寫入。
 
@@ -63,3 +63,7 @@ npm run build
 ## 備份及搬移
 
 Node SQLite 的 `data/` 與 Cloudflare D1 是獨立資料來源。備份 SQLite 時需使用支援 WAL 的 SQLite 備份方式，或在程序正常關閉後一併保存資料檔；不要只複製正在寫入的 `.sqlite` 而忽略 WAL。若未來切換正式服務，應先完成含照片的資料備份、還原到新主機與逐筆驗證，再修改前端 API 網址；本次不執行正式資料搬移。
+
+## Express分層維護
+
+啟動入口仍為server/node.js；server/express-app.js提供可獨立測試的工廠。路由、控制器、業務服務及共用middleware分開。新增API應先在共享routes/api.js定義，再由Express Router及Worker共同使用，避免只修改其中一個runtime。元件CSS移至src/styles/components，前端無須額外CSS建置指令。

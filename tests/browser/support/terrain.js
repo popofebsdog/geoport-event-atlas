@@ -60,6 +60,27 @@ export async function waitForTerrain(page, expected = "ready", options = {}) {
   await expect(terrain).toBeVisible();
 }
 
+// Wait for a newly painted frame, including source work, without treating a
+// previous ready state or immediately serialized GeoJSON as a rendered result.
+export async function waitForTerrainIdle(page, mapName = "appTerrain") {
+  const painted = await page.evaluate(
+    ({ mapName, timeout }) => new Promise((resolve) => {
+      const map = window[mapName];
+      const finish = (ready) => {
+        clearTimeout(timer);
+        map.off("idle", onIdle);
+        resolve(ready);
+      };
+      const onIdle = () => finish(map.areTilesLoaded() && !map.isMoving());
+      const timer = setTimeout(() => finish(false), timeout);
+      map.once("idle", onIdle);
+      map.triggerRepaint();
+    }),
+    { mapName, timeout: TERRAIN_STATE_TIMEOUT },
+  );
+  expect(painted, "terrain must finish painting within its bounded setup budget").toBe(true);
+}
+
 // Observe public methods/events without changing camera actions or listening to
 // DOM transitionend (which can interfere with vendor event delivery in Chromium).
 export async function observeTerrainCompass(page) {
@@ -122,7 +143,8 @@ export async function finishTerrainObservation(page, testInfo) {
         }),
       ).catch(() => "page unavailable");
       const compass = await page.evaluate(() => window.terrainCompassTrace).catch(() => undefined);
-      const body = JSON.stringify({ terrain: dom, compass, ...observation.evidence }, null, 2);
+      const hit = await page.evaluate(() => window.terrainCompassHit).catch(() => undefined);
+      const body = JSON.stringify({ terrain: dom, compass, hit, ...observation.evidence }, null, 2);
       // The job log remains useful even before CI's failure artifacts arrive.
       console.error("Terrain failure diagnostics:\n" + body);
       await testInfo.attach("terrain-diagnostics", { body, contentType: "application/json" });

@@ -19,12 +19,12 @@
 | --- | --- |
 | 最後驗證版本 | 產品、測試及移交文件均在[PR #1](https://github.com/popofebsdog/geoport-event-atlas/pull/1)的最終版本，commit以GitHub記錄為準 |
 | 完整單元／安全測試 | Node 24 `npm test`：141通過、0失敗 |
-| Node 完整瀏覽器回歸 | 136通過、0失敗、4項live case明示略過 |
-| Worker 完整瀏覽器回歸 | 136通過、0失敗、4項live case明示略過 |
+| Node 完整瀏覽器回歸 | 140通過、0失敗、4項live case明示略過 |
+| Worker 完整瀏覽器回歸 | 140通過、0失敗、4項live case明示略過 |
 | 建置、依賴稽核與內容檢查 | Vite建置成功；Worker dry-run成功532.70KiB；完整npm audit為0；27份Markdown無失效本機連結；無環境金鑰／資料庫／正式備份入Git |
-| 新私人 repository CI | [PR #1：Verify node／Verify worker](https://github.com/popofebsdog/geoport-event-atlas/pull/1/checks)，雙runtime均執行乾淨安裝、141單元、140瀏覽器案例及前端建置 |
+| 新私人 repository CI | [PR #1：Verify node／Verify worker](https://github.com/popofebsdog/geoport-event-atlas/pull/1/checks)，雙runtime均執行乾淨安裝、141單元、144瀏覽器案例及前端建置 |
 
-首次遠端檢查曾出現3D／標註的5秒等待失敗，另有一例瀏覽器context建立協定錯誤。6秒真worker啟動與真PUT回應分別取得RED／GREEN，測試改成有界且精確的終態／成功回應同步，未調整產品功能或降低成功條件；獨立代理4例複驗通過。第二輪確認3D可載入，並發現輔助紀錄按鈕硬編白底與暗色文字衝突；已先取得對比1.153的RED，再將兩處背景改用surface token，淺／深色皆≥4.5。多階段流程設定個別90秒總budget，單次15秒來源限制及精確幾何／方位驗證不變；手機指北針在真點擊前等待瀏覽器尺寸結算，保留5秒回正北與傾角斷言。標註真POST延6秒亦RED／GREEN。後續完整結果以上方PR最新commit為準，早期失敗不當作完成證據。
+首次遠端檢查曾出現3D／標註的5秒等待失敗，另有一例瀏覽器context建立協定錯誤。6秒真worker啟動與真PUT回應分別取得RED／GREEN，測試改成有界且精確的終態／成功回應同步，未調整產品功能或降低成功條件；獨立代理4例複驗通過。第二輪確認3D可載入，並發現輔助紀錄按鈕硬編白底與暗色文字衝突；已先取得對比1.153的RED，再將兩處背景改用surface token，淺／深色皆≥4.5。多階段流程設定個別90秒總budget，單次15秒來源限制及精確幾何／方位驗證不變；手機指北針在真點擊前等待瀏覽器尺寸及setup新角度真正繪製完成，保留5秒回正北與傾角斷言。遠端public trace曾證實真點擊已收到、繪圖延遲後精確回0；受控6.5秒RAF延遲亦RED／GREEN。標註真POST延6秒亦RED／GREEN。長3D流程再按責任拆成獨立context，完整保留原幾何／分類／樣式／截圖／清理斷言，使用真idle/paint同步；整套新增4個獨立案例（140→144），沒有新增skip。API依賴fixture負責清理，避免finally覆蓋原失敗。後續完整結果以上方PR最新commit為準，早期失敗不當作完成證據。
 
 4項略過是即時第三方地質／地形／原生縮放測試；已另以真正瀏覽器及獨立live檢核，不將CI fixture當第三方可用性證明。最新歷程UI由主代理真實操作並截圖，三位子代理無未解P0／P1／P2。Vite保留PDF／MapLibre大型分包提示；Docker映像本輪未建置。
 

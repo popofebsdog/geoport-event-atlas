@@ -2,7 +2,9 @@ import { test, expect } from "@playwright/test";
 import {
   observeTerrain,
   observeTerrainCompass,
+  TERRAIN_STATE_TIMEOUT,
   waitForTerrain,
+  waitForTerrainIdle,
   finishTerrainObservation,
 } from "./support/terrain.js";
 import { API_BASE, UI_ORIGIN } from "./support/api";
@@ -307,10 +309,36 @@ test("live basemap stays painted after dark Reader and repeated desktop/mobile 3
   }
 });
 
+async function prepareCompassCamera(page, camera) {
+  // jumpTo changes the public camera immediately, but the software renderer may
+  // still be preparing terrain/tiles for that angle. Test the next interaction
+  // after that setup has painted, rather than charging it to the click budget.
+  const painted = await page.evaluate(
+    ({ camera, timeout }) => new Promise((resolve) => {
+      const map = window.appTerrain;
+      const finish = (ready) => {
+        clearTimeout(timer);
+        map.off("idle", onIdle);
+        resolve(ready);
+      };
+      const onIdle = () => finish(map.areTilesLoaded() && !map.isMoving());
+      const timer = setTimeout(() => finish(false), timeout);
+      map.once("idle", onIdle);
+      map.jumpTo(camera);
+    }),
+    { camera, timeout: TERRAIN_STATE_TIMEOUT },
+  );
+  expect(painted, "the setup camera must finish rendering within its bounded budget")
+    .toBe(true);
+}
+
 test("3D compass visibly labels north, follows bearing, resets north with keyboard and preserves pitch", async ({
   page,
   request,
 }) => {
+  // Initial loading, two painted camera setups and two independent inputs.
+  // The reset assertions below retain their original five-second deadline.
+  test.setTimeout(60000);
   const data = await populatedProject(request);
   try {
     await terrainSources(page);
@@ -326,9 +354,7 @@ test("3D compass visibly labels north, follows bearing, resets north with keyboa
     });
     await expect(compass).toBeVisible();
     await expect(compass.getByText("N", { exact: true })).toBeVisible();
-    await page.evaluate(() =>
-      window.appTerrain.jumpTo({ bearing: 73, pitch: 62 }),
-    );
+    await prepareCompassCamera(page, { bearing: 73, pitch: 62 });
     await expect
       .poll(() =>
         compass.locator(".maplibregl-ctrl-icon").evaluate((node) => {
@@ -357,6 +383,7 @@ test("3D compass visibly labels north, follows bearing, resets north with keyboa
       requestAnimationFrame(() => requestAnimationFrame(resolve)),
     ));
     await waitForTerrain(page);
+    await waitForTerrainIdle(page);
     await expect.poll(() => page.evaluate(() => {
       const map = window.appTerrain, canvas = map.getCanvas(), container = map.getContainer();
       return canvas.clientWidth === container.clientWidth &&
@@ -366,15 +393,17 @@ test("3D compass visibly labels north, follows bearing, resets north with keyboa
       .poll(() =>
         compass.evaluate((node) => {
           const b = node.getBoundingClientRect();
-          return node.contains(
-            document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2),
-          );
+          const hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+          window.terrainCompassHit = {
+            bounds: { x: b.x, y: b.y, width: b.width, height: b.height },
+            hit: hit ? { tag: hit.tagName, className: hit.className, text: hit.textContent?.slice(0, 120) } : null,
+            viewport: { width: innerWidth, height: innerHeight, scrollX, scrollY },
+          };
+          return node.contains(hit);
         }),
       )
       .toBe(true);
-    await page.evaluate(() =>
-      window.appTerrain.jumpTo({ bearing: -48, pitch: 45 }),
-    );
+    await prepareCompassCamera(page, { bearing: -48, pitch: 45 });
     await compass.click();
     await expect
       .poll(() => page.evaluate(() => Math.abs(window.appTerrain.getBearing())))
@@ -406,290 +435,356 @@ const annotationIds = (page) =>
       .sort(),
   );
 
-test("real App 3D uses filtered records and annotation visibility, preserves basemaps and returns to an interactive 2D map", async ({
-  page,
-  request,
-}, testInfo) => {
-  // This scenario covers multiple source loads, camera moves and cleanup.
-  // Each source/interaction assertion retains its own bounded deadline.
-  test.setTimeout(90000);
-  const data = await populatedProject(request),
-    errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  try {
-    await terrainSources(page);
-    await page.goto(`/#/projects/${data.project.id}`);
-    await observeRealTerrain(page);
-    await expect(page.locator(".terrain-view")).toHaveCount(0);
-    await selectRecordKind(page, "事件時間軸");
-    await expectPainted2d(page);
-    await page.getByRole("button", { name: "地圖圖層", exact: true }).click();
-    await page.getByRole("tab", { name: "標註", exact: true }).click();
-    await page
-      .getByRole("checkbox", { name: "顯示標註圖層", exact: true })
-      .check();
-    await page.getByRole("tab", { name: "地質資料", exact: true }).click();
-    await page
-      .getByRole("checkbox", { name: "顯示地質圖圖層", exact: true })
-      .check();
-    await open3d(page);
-    await waitForTerrain(page);
-    await expect
-      .poll(() => recordIds(page))
-      .toEqual(
-        data.events
-          .slice(0, 2)
-          .map((row) => row.id)
-          .sort(),
-      );
-    await expect
-      .poll(() => annotationIds(page))
-      .toEqual(data.features.map((row) => row.id).sort());
-    expect(await page.evaluate(() => window.appTerrain.getTerrain())).toEqual({
-      source: "terrain-dem",
-      exaggeration: 1,
-    });
-    expect(
-      await page.evaluate(() =>
-        window.appTerrain.queryTerrainElevation([121.4, 24.67]),
-      ),
-    ).toBeGreaterThan(0);
-    for (const theme of ["light", "dark"]) {
-      await page.getByLabel("外觀", { exact: true }).selectOption(theme);
-      // Measure the settled theme, not an arbitrary frame of the color transition.
-      await page
-        .getByRole("button", { name: "選取3D紀錄：地形事件甲", exact: true })
-        .evaluate((node) =>
-          Promise.all(node.getAnimations().map((animation) => animation.finished)),
-        );
-      const contrast = await page
-        .getByRole("button", { name: "選取3D紀錄：地形事件甲", exact: true })
-        .evaluate((node) => {
-          const style = getComputedStyle(node);
-          const luminance = (value) => {
-            const rgb = value
-              .match(/\d+(?:\.\d+)?/g)
-              .slice(0, 3)
-              .map(Number)
-              .map((n) => n / 255)
-              .map((n) =>
-                n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4,
-              );
-            return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
-          };
-          const a = luminance(style.color),
-            b = luminance(style.backgroundColor);
-          return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-        });
-      expect(contrast, `${theme} terrain keyboard record contrast`)
-        .toBeGreaterThanOrEqual(4.5);
+const terrainTest = test.extend({
+  terrainData: async ({ request }, use) => {
+    const data = await populatedProject(request);
+    try {
+      await use(data);
+    } finally {
+      // Fixture teardown runs before its request dependency is disposed, even
+      // when the test times out, so cleanup cannot hide the failing UI step.
+      await request.delete(`${API_BASE}/api/projects/${data.project.id}`, { headers });
     }
-    await page
-      .getByRole("button", { name: "選取3D紀錄：地形事件甲", exact: true })
-      .press("Enter");
-    await expect(
-      page.getByRole("dialog", { name: "事件網頁閱讀區", exact: true }),
-    ).toBeVisible();
-    await expect
-      .poll(() => annotationIds(page))
-      .toEqual([data.features[0].id, data.features[1].id].sort());
-    await expect
-      .poll(() =>
-        page.evaluate(() =>
-          Math.abs(
-            window.appTerrain.getCanvas().clientWidth -
-              document.querySelector(".project-map-canvas").clientWidth,
-          ),
-        ),
-      )
-      .toBeLessThanOrEqual(1);
-    await page.screenshot({
-      path: testInfo.outputPath("terrain-main-reader-desktop.png"),
-    });
-    await page
-      .getByRole("button", { name: "返回全部資料", exact: true })
-      .click();
-    await page.getByRole("button", { name: "地圖圖層", exact: true }).click();
-    await expect(
-      page.getByRole("checkbox", { name: "顯示地質圖圖層", exact: true }),
-    ).toBeDisabled();
-    await expect(
-      page.getByText("地質與等高線請切回2D檢視", { exact: true }),
-    ).toBeVisible();
-    await page.getByRole("tab", { name: "標註", exact: true }).click();
-    await page
-      .getByRole("checkbox", { name: "顯示標註：共同地形點", exact: true })
-      .uncheck();
-    await expect
-      .poll(() => annotationIds(page))
-      .toEqual([data.features[1].id, data.features[2].id].sort());
-    await page.getByRole("button", { name: "地圖底圖", exact: true }).click();
-    await page.getByRole("radio", { name: "基本地圖", exact: true }).check();
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () =>
-            window.appTerrain.getStyle()?.sources[
-              window.appTerrain.getLayer("imagery")?.source
-            ]?.attribution,
-        ),
-      )
-      .toContain("OpenStreetMap");
-    await page.getByRole("radio", { name: "衛星影像", exact: true }).check();
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () =>
-            window.appTerrain.getStyle()?.sources[
-              window.appTerrain.getLayer("imagery")?.source
-            ]?.attribution,
-        ),
-      )
-      .toContain("Esri");
-    await page
-      .getByRole("button", { name: "關閉底圖選單", exact: true })
-      .click();
-    await selectRecordKind(page, "事件時間軸");
-    await page.locator(".timeline-filters summary").click();
-    await page.getByLabel("起日", { exact: true }).fill("2026-12-02");
-    await expect.poll(() => recordIds(page)).toEqual([data.events[1].id]);
-    await page.getByLabel("起日", { exact: true }).fill("");
-    await expect
-      .poll(() => recordIds(page))
-      .toEqual(
-        data.events
-          .slice(0, 2)
-          .map((row) => row.id)
-          .sort(),
-      );
-    await selectRecordKind(page, "模擬與分析");
-    await expect.poll(() => recordIds(page)).toEqual([data.events[2].id]);
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.locator(".terrain-view")).toBeVisible();
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    ).toBe(true);
-    const compass = page.locator(".terrain-view .maplibregl-ctrl-compass");
-    await expect
-      .poll(() =>
-        compass.evaluate((node) => {
-          const bounds = node.getBoundingClientRect();
-          return node.contains(
-            document.elementFromPoint(
-              bounds.x + bounds.width / 2,
-              bounds.y + bounds.height / 2,
-            ),
-          );
-        }),
-      )
-      .toBe(true);
-    await compass.click();
-    await page.screenshot({
-      path: testInfo.outputPath("terrain-main-mobile.png"),
-    });
-    await page
-      .getByRole("button", { name: "返回 2D 地圖", exact: true })
-      .click();
-    await expect(page.locator(".terrain-view")).toHaveCount(0);
-    await expect(page.locator("#map")).toBeVisible();
-    await expectPainted2d(page);
-    await expect
-      .poll(() => page.evaluate(() => window.appTerrainRemovals))
-      .toBe(1);
-    await page.getByRole("button", { name: "地圖圖層", exact: true }).click();
-    await page.getByRole("tab", { name: "地質資料", exact: true }).click();
-    await expect(
-      page.getByRole("checkbox", { name: "顯示地質圖圖層", exact: true }),
-    ).toBeEnabled();
-    await expect(
-      page.getByRole("checkbox", { name: "顯示地質圖圖層", exact: true }),
-    ).toBeChecked();
-    await page.getByRole("button", { name: "建立標註", exact: true }).click();
-    await expect(
-      page.getByRole("button", { name: "標點", exact: true }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "標點", exact: true }).click();
-    await page.locator("#map").click({ position: { x: 80, y: 160 } });
-    await expect(
-      page.getByRole("dialog", { name: "儲存地圖標註", exact: true }),
-    ).toBeVisible();
-    await page
-      .getByRole("dialog", { name: "儲存地圖標註", exact: true })
-      .getByRole("button", { name: "取消", exact: true })
-      .click();
-    expect(errors).toEqual([]);
-  } finally {
-    await request.delete(`${API_BASE}/api/projects/${data.project.id}`, {
+  },
+  otherProject: async ({ request }, use) => {
+    const response = await request.post(API_BASE + "/api/projects", {
       headers,
+      data: { name: "切換後的3D專案", lat: 24.68, lng: 121.41 },
     });
-  }
+    expect(response.status()).toBe(201);
+    const other = await response.json();
+    try {
+      await use(other);
+    } finally {
+      await request.delete(`${API_BASE}/api/projects/${other.id}`, { headers });
+    }
+  },
 });
 
-test("real App DEM failure and project navigation dispose terrain without stale callbacks", async ({
-  page,
-  request,
-}) => {
-  const data = await populatedProject(request),
-    errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  const response = await request.post(API_BASE + "/api/projects", {
-    headers,
-    data: { name: "切換後的3D專案", lat: 24.68, lng: 121.41 },
+async function enterPopulatedTerrain(page, data) {
+  await terrainSources(page);
+  await page.goto(`/#/projects/${data.project.id}`);
+  await observeRealTerrain(page);
+  await expect(page.locator(".terrain-view")).toHaveCount(0);
+  await selectRecordKind(page, "事件時間軸");
+  await expectPainted2d(page);
+  await page.getByRole("button", { name: "地圖圖層", exact: true }).click();
+  await page.getByRole("tab", { name: "標註", exact: true }).click();
+  await page
+    .getByRole("checkbox", { name: "顯示標註圖層", exact: true })
+    .check();
+  await page.getByRole("tab", { name: "地質資料", exact: true }).click();
+  await page
+    .getByRole("checkbox", { name: "顯示地質圖圖層", exact: true })
+    .check();
+  await open3d(page);
+  await waitForTerrain(page);
+  await expect
+    .poll(() => recordIds(page))
+    .toEqual(
+      data.events
+        .slice(0, 2)
+        .map((row) => row.id)
+        .sort(),
+    );
+  await expect
+    .poll(() => annotationIds(page))
+    .toEqual(data.features.map((row) => row.id).sort());
+  expect(await page.evaluate(() => window.appTerrain.getTerrain())).toEqual({
+    source: "terrain-dem",
+    exaggeration: 1,
   });
-  expect(response.status()).toBe(201);
-  const other = await response.json();
-  try {
-    await terrainSources(page, { fail: true });
-    await page.goto(`/#/projects/${data.project.id}`);
-    await observeRealTerrain(page);
-    await open3d(page);
-    await waitForTerrain(page, "error");
-    await expect(
-      page.getByText("地形或影像來源無法載入，請返回 2D 地圖", { exact: true }),
-    ).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      window.appTerrain.queryTerrainElevation([121.4, 24.67]),
+    ),
+  ).toBeGreaterThan(0);
+  await waitForTerrainIdle(page);
+}
+
+terrainTest("real App 3D keeps record and annotation geometry, themes and Reader focus", async ({
+  page, terrainData: data,
+}, testInfo) => {
+  test.setTimeout(60000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await enterPopulatedTerrain(page, data);
+  for (const theme of ["light", "dark"]) {
+    await page.getByLabel("外觀", { exact: true }).selectOption(theme);
+    // Measure the settled theme, not an arbitrary frame of the color transition.
     await page
-      .getByRole("button", { name: "返回 2D 地圖", exact: true })
-      .click();
-    await expect(page.locator("#map")).toBeVisible();
-    await expectPainted2d(page);
-    await page.unroute("**/elevation-tiles-prod/**");
-    const { readFile } = await import("node:fs/promises");
-    const image = await readFile(
-      new URL("../fixtures/terrain-dem-fixture.png", import.meta.url),
-    );
-    await page.route("**/elevation-tiles-prod/**", (route) =>
-      route.fulfill({ contentType: "image/png", body: image }),
-    );
-    await open3d(page);
-    await waitForTerrain(page);
-    await page.goto(`/#/projects/${other.id}`);
-    await expect(
-      page.getByRole("heading", { name: "切換後的3D專案", exact: true }),
-    ).toBeVisible();
-    await expect(page.locator(".terrain-view")).toHaveCount(0);
-    await expect
-      .poll(() => page.evaluate(() => window.appTerrainRemovals))
-      .toBe(2);
-    await open3d(page);
-    await waitForTerrain(page);
-    await page
-      .getByRole("button", { name: "所有地區專案", exact: true })
-      .click();
-    await expect(page.locator(".terrain-view")).toHaveCount(0);
-    await expect
-      .poll(() => page.evaluate(() => window.appTerrainRemovals))
-      .toBe(3);
-    await page.goto(`/#/projects/${data.project.id}`);
-    await expect(page.locator("#map")).toBeVisible();
-    await expect(page.locator(".terrain-view")).toHaveCount(0);
-    await page.waitForTimeout(250);
-    expect(errors).toEqual([]);
-  } finally {
-    await request.delete(`${API_BASE}/api/projects/${other.id}`, { headers });
-    await request.delete(`${API_BASE}/api/projects/${data.project.id}`, {
-      headers,
-    });
+      .getByRole("button", { name: "選取3D紀錄：地形事件甲", exact: true })
+      .evaluate((node) =>
+        Promise.all(node.getAnimations().map((animation) => animation.finished)),
+      );
+    const contrast = await page
+      .getByRole("button", { name: "選取3D紀錄：地形事件甲", exact: true })
+      .evaluate((node) => {
+        const style = getComputedStyle(node);
+        const luminance = (value) => {
+          const rgb = value
+            .match(/\d+(?:\.\d+)?/g)
+            .slice(0, 3)
+            .map(Number)
+            .map((n) => n / 255)
+            .map((n) =>
+              n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4,
+            );
+          return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+        };
+        const a = luminance(style.color),
+          b = luminance(style.backgroundColor);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      });
+    expect(contrast, `${theme} terrain keyboard record contrast`)
+      .toBeGreaterThanOrEqual(4.5);
   }
+  await page
+    .getByRole("button", { name: "選取3D紀錄：地形事件甲", exact: true })
+    .press("Enter");
+  await expect(
+    page.getByRole("dialog", { name: "事件網頁閱讀區", exact: true }),
+  ).toBeVisible();
+  await expect
+    .poll(() => annotationIds(page))
+    .toEqual([data.features[0].id, data.features[1].id].sort());
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Math.abs(
+          window.appTerrain.getCanvas().clientWidth -
+            document.querySelector(".project-map-canvas").clientWidth,
+        ),
+      ),
+    )
+    .toBeLessThanOrEqual(1);
+  await waitForTerrainIdle(page);
+  await page.screenshot({
+    path: testInfo.outputPath("terrain-main-reader-desktop.png"),
+  });
+  await page.getByRole("button", { name: "返回全部資料", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "事件網頁閱讀區", exact: true })).toHaveCount(0);
+  await expect.poll(() => recordIds(page)).toEqual(data.events.map((row) => row.id).sort());
+  await waitForTerrainIdle(page);
+  expect(errors).toEqual([]);
+});
+
+terrainTest("real App 3D independently preserves annotation visibility, basemaps and date/kind filters", async ({
+  page, terrainData: data,
+}) => {
+  test.setTimeout(60000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await enterPopulatedTerrain(page, data);
+  await page.getByRole("button", { name: "地圖圖層", exact: true }).click();
+  await expect(
+    page.getByRole("checkbox", { name: "顯示地質圖圖層", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    page.getByText("地質與等高線請切回2D檢視", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("tab", { name: "標註", exact: true }).click();
+  await page
+    .getByRole("checkbox", { name: "顯示標註：共同地形點", exact: true })
+    .uncheck();
+  await expect
+    .poll(() => annotationIds(page))
+    .toEqual([data.features[1].id, data.features[2].id].sort());
+  await page.getByRole("button", { name: "地圖底圖", exact: true }).click();
+  await page.getByRole("radio", { name: "基本地圖", exact: true }).check();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          window.appTerrain.getStyle()?.sources[
+            window.appTerrain.getLayer("imagery")?.source
+          ]?.attribution,
+      ),
+    )
+    .toContain("OpenStreetMap");
+  await waitForTerrain(page);
+  await waitForTerrainIdle(page);
+  await page.getByRole("radio", { name: "衛星影像", exact: true }).check();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          window.appTerrain.getStyle()?.sources[
+            window.appTerrain.getLayer("imagery")?.source
+          ]?.attribution,
+      ),
+    )
+    .toContain("Esri");
+  await waitForTerrain(page);
+  await waitForTerrainIdle(page);
+  await page
+    .getByRole("button", { name: "關閉底圖選單", exact: true })
+    .click();
+  await selectRecordKind(page, "事件時間軸");
+  await page.locator(".timeline-filters summary").click();
+  await page.getByLabel("起日", { exact: true }).fill("2026-12-02");
+  await expect.poll(() => recordIds(page)).toEqual([data.events[1].id]);
+  await page.getByLabel("起日", { exact: true }).fill("");
+  await expect
+    .poll(() => recordIds(page))
+    .toEqual(
+      data.events
+        .slice(0, 2)
+        .map((row) => row.id)
+        .sort(),
+    );
+  await selectRecordKind(page, "模擬與分析");
+  await expect.poll(() => recordIds(page)).toEqual([data.events[2].id]);
+  await waitForTerrainIdle(page);
+  expect(errors).toEqual([]);
+});
+
+terrainTest("mobile real App 3D restores painted 2D, external layers and drawing", async ({
+  page, terrainData: data,
+}, testInfo) => {
+  test.setTimeout(60000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await enterPopulatedTerrain(page, data);
+  await page.getByRole("button", { name: "地圖圖層", exact: true }).click();
+  await page.getByRole("tab", { name: "標註", exact: true }).click();
+  await page.getByRole("checkbox", { name: "顯示標註：共同地形點", exact: true }).uncheck();
+  await expect.poll(() => annotationIds(page))
+    .toEqual([data.features[1].id, data.features[2].id].sort());
+  await page.getByRole("button", { name: "關閉圖層選單", exact: true }).click();
+  await selectRecordKind(page, "模擬與分析");
+  await expect.poll(() => recordIds(page)).toEqual([data.events[2].id]);
+  await waitForTerrainIdle(page);
+  await expect(page.locator(".terrain-view")).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  const compass = page.locator(".terrain-view .maplibregl-ctrl-compass");
+  await expect
+    .poll(() =>
+      compass.evaluate((node) => {
+        const bounds = node.getBoundingClientRect();
+        return node.contains(
+          document.elementFromPoint(
+            bounds.x + bounds.width / 2,
+            bounds.y + bounds.height / 2,
+          ),
+        );
+      }),
+    )
+    .toBe(true);
+  await compass.click();
+  await waitForTerrainIdle(page);
+  await page.screenshot({
+    path: testInfo.outputPath("terrain-main-mobile.png"),
+  });
+  await page
+    .getByRole("button", { name: "返回 2D 地圖", exact: true })
+    .click();
+  await expect(page.locator(".terrain-view")).toHaveCount(0);
+  await expect(page.locator("#map")).toBeVisible();
+  await expectPainted2d(page);
+  await expect
+    .poll(() => page.evaluate(() => window.appTerrainRemovals))
+    .toBe(1);
+  await page.getByRole("button", { name: "地圖圖層", exact: true }).click();
+  await page.getByRole("tab", { name: "地質資料", exact: true }).click();
+  await expect(
+    page.getByRole("checkbox", { name: "顯示地質圖圖層", exact: true }),
+  ).toBeEnabled();
+  await expect(
+    page.getByRole("checkbox", { name: "顯示地質圖圖層", exact: true }),
+  ).toBeChecked();
+  await page.getByRole("button", { name: "建立標註", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "標點", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "標點", exact: true }).click();
+  await page.locator("#map").click({ position: { x: 80, y: 160 } });
+  await expect(
+    page.getByRole("dialog", { name: "儲存地圖標註", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("dialog", { name: "儲存地圖標註", exact: true })
+    .getByRole("button", { name: "取消", exact: true })
+    .click();
+  expect(errors).toEqual([]);
+});
+
+terrainTest("real App DEM failure can retry into a real loaded 3D scene", async ({
+  page, terrainData: data,
+}) => {
+  test.setTimeout(60000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await terrainSources(page, { fail: true });
+  await page.goto(`/#/projects/${data.project.id}`);
+  await observeRealTerrain(page);
+  await open3d(page);
+  await waitForTerrain(page, "error");
+  await expect(
+    page.getByText("地形或影像來源無法載入，請返回 2D 地圖", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "返回 2D 地圖", exact: true })
+    .click();
+  await expect(page.locator("#map")).toBeVisible();
+  await expectPainted2d(page);
+  await expect.poll(() => page.evaluate(() => window.appTerrainRemovals)).toBe(1);
+  await page.unroute("**/elevation-tiles-prod/**");
+  const { readFile } = await import("node:fs/promises");
+  const image = await readFile(
+    new URL("../fixtures/terrain-dem-fixture.png", import.meta.url),
+  );
+  await page.route("**/elevation-tiles-prod/**", (route) =>
+    route.fulfill({ contentType: "image/png", body: image }),
+  );
+  await open3d(page);
+  await waitForTerrain(page);
+  await waitForTerrainIdle(page);
+  await page.getByRole("button", { name: "返回 2D 地圖", exact: true }).click();
+  await expect(page.locator(".terrain-view")).toHaveCount(0);
+  await expectPainted2d(page);
+  await expect.poll(() => page.evaluate(() => window.appTerrainRemovals)).toBe(2);
+  expect(errors).toEqual([]);
+});
+
+terrainTest("real App project and overview navigation dispose each real 3D scene without stale callbacks", async ({
+  page, terrainData: data, otherProject: other,
+}) => {
+  test.setTimeout(60000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await terrainSources(page);
+  await page.goto(`/#/projects/${data.project.id}`);
+  await observeRealTerrain(page);
+  await open3d(page);
+  await waitForTerrain(page);
+  await waitForTerrainIdle(page);
+  await page.goto(`/#/projects/${other.id}`);
+  await expect(
+    page.getByRole("heading", { name: "切換後的3D專案", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".terrain-view")).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => window.appTerrainRemovals))
+    .toBe(1);
+  await open3d(page);
+  await waitForTerrain(page);
+  await waitForTerrainIdle(page);
+  await page
+    .getByRole("button", { name: "所有地區專案", exact: true })
+    .click();
+  await expect(page.locator(".terrain-view")).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => window.appTerrainRemovals))
+    .toBe(2);
+  await page.goto(`/#/projects/${data.project.id}`);
+  await expect(page.locator("#map")).toBeVisible();
+  await expect(page.locator(".terrain-view")).toHaveCount(0);
+  await page.waitForTimeout(250);
+  expect(errors).toEqual([]);
 });

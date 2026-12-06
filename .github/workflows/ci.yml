@@ -35,6 +35,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: browser-failures-${{ matrix.runtime }}
-          path: .local/e2e-${{ matrix.runtime }}/**/error-context.md
+          path: |
+            .local/e2e-${{ matrix.runtime }}/**/error-context.md
+            .local/e2e-${{ matrix.runtime }}/**/test-failed-*.png
           include-hidden-files: true
           retention-days: 7

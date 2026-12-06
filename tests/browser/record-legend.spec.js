@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import {
   observeTerrain,
   waitForTerrain,
+  waitForTerrainIdle,
   finishTerrainObservation,
 } from "./support/terrain.js";
 import { readFile } from "node:fs/promises";
@@ -98,6 +99,30 @@ async function icons(page, kinds = Object.keys(RECORD_KINDS)) {
   ).toHaveCount(0);
 }
 
+async function observeIconTerrain(page) {
+  const source = await (
+    await page.request.get("/src/components/TerrainView.vue")
+  ).text();
+  const path = source.match(
+    /import\(["']([^"']*maplibre-gl\.js[^"']*)["']\)/,
+  )[1];
+  await page.evaluate(async (path) => {
+    const library = await import(path),
+      add = library.Map.prototype.addControl;
+    library.Map.prototype.addControl = function (...args) {
+      window.iconTerrain = this;
+      return add.apply(this, args);
+    };
+  }, path);
+}
+
+async function enterTerrain(page) {
+  await page.getByRole("button", { name: "地圖底圖", exact: true }).click();
+  await page.getByRole("radio", { name: "3D地形", exact: true }).click();
+  await waitForTerrain(page);
+  await waitForTerrainIdle(page, "iconTerrain");
+}
+
 test("four real record kinds expose their canonical icon and label in the category tabs without a separate legend", async ({
   page,
 }) => {
@@ -113,29 +138,14 @@ test("four real record kinds expose their canonical icon and label in the catego
   }
 });
 
-test("category icons remain readable and the same filters control the real 3D record layer", async ({
+test("desktop category icons and all four filters control the real 3D record layer", async ({
   page,
-}, testInfo) => {
+}) => {
   await app(page);
-  const source = await (
-    await page.request.get("/src/components/TerrainView.vue")
-  ).text();
-  const path = source.match(
-    /import\(["']([^"']*maplibre-gl\.js[^"']*)["']\)/,
-  )[1];
-  await page.evaluate(async (path) => {
-    const library = await import(path),
-      add = library.Map.prototype.addControl;
-    library.Map.prototype.addControl = function (...args) {
-      window.iconTerrain = this;
-      return add.apply(this, args);
-    };
-  }, path);
+  await observeIconTerrain(page);
   await page.getByRole("tab", { name: "全部", exact: true }).click();
   await expect(page.locator("#map .event-pin")).toHaveCount(4);
-  await page.getByRole("button", { name: "地圖底圖", exact: true }).click();
-  await page.getByRole("radio", { name: "3D地形", exact: true }).click();
-  await waitForTerrain(page);
+  await enterTerrain(page);
   await icons(page);
   for (const kind of Object.keys(RECORD_KINDS)) {
     await selectRecordKind(page, RECORD_KINDS[kind]);
@@ -150,7 +160,17 @@ test("category icons remain readable and the same filters control the real 3D re
       )
       .toEqual([kind]);
   }
+});
+
+test("mobile dark investigation Reader keeps its scoped category icons and exit reachable", async ({
+  page,
+}, testInfo) => {
+  // Initial 3D paint, then Reader camera/resize paint, plus mobile assertions.
+  test.setTimeout(60000);
   await page.setViewportSize({ width: 390, height: 844 });
+  await app(page);
+  await observeIconTerrain(page);
+  await enterTerrain(page);
   for (const kind of Object.keys(RECORD_KINDS)) {
     await tab(page, kind).scrollIntoViewIfNeeded();
     await expect.poll(() => hittable(tab(page, kind))).toBe(true);
@@ -158,6 +178,8 @@ test("category icons remain readable and the same filters control the real 3D re
   await page.getByLabel("外觀", { exact: true }).selectOption("dark");
   await icons(page);
   await readRecord(page, records[1].title);
+  await waitForTerrain(page);
+  await waitForTerrainIdle(page, "iconTerrain");
   await icons(page, ["survey", "simulation", "research"]);
   await expect(
     page
@@ -184,6 +206,7 @@ test("mobile event Reader keeps north, zoom, drawing and its scoped category ico
 }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await app(page);
+  await observeIconTerrain(page);
   await icons(page);
   await readRecord(page, records[0].title);
   await expect
@@ -195,9 +218,7 @@ test("mobile event Reader keeps north, zoom, drawing and its scoped category ico
     )
     .toBe(true);
   await expect(page.locator(".map-record-legend")).toHaveCount(0);
-  await page.getByRole("button", { name: "地圖底圖", exact: true }).click();
-  await page.getByRole("radio", { name: "3D地形", exact: true }).click();
-  await waitForTerrain(page);
+  await enterTerrain(page);
   await icons(page, ["event"]);
   await expect(
     page

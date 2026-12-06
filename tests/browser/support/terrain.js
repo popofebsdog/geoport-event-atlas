@@ -60,6 +60,49 @@ export async function waitForTerrain(page, expected = "ready", options = {}) {
   await expect(terrain).toBeVisible();
 }
 
+// Observe public methods/events without changing camera actions or listening to
+// DOM transitionend (which can interfere with vendor event delivery in Chromium).
+export async function observeTerrainCompass(page) {
+  await page.evaluate(() => {
+    const map = window.appTerrain;
+    const trace = [];
+    window.terrainCompassTrace = trace;
+    const remember = (type, detail) => {
+      trace.push({
+        type, detail, at: Math.round(performance.now()),
+        bearing: map.getBearing(), moving: map.isMoving(),
+        width: map.getCanvas().clientWidth, height: map.getCanvas().clientHeight,
+      });
+      if (trace.length > 40) trace.shift();
+    };
+    const originals = new Map();
+    for (const method of ["resize", "jumpTo", "resetNorth"]) {
+      const original = map[method];
+      originals.set(method, original);
+      map[method] = function (...args) {
+        remember(method, JSON.stringify(args[0]));
+        return original.apply(this, args);
+      };
+    }
+    const events = new Map();
+    for (const type of ["movestart", "moveend", "rotatestart", "rotateend"]) {
+      const listener = () => remember(type);
+      events.set(type, listener);
+      map.on(type, listener);
+    }
+    const onClick = (event) => {
+      if (event.target.closest?.(".maplibregl-ctrl-compass"))
+        remember("click", { x: event.clientX, y: event.clientY, trusted: event.isTrusted });
+    };
+    document.addEventListener("click", onClick, true);
+    window.terrainCompassTraceCleanup = () => {
+      for (const [method, original] of originals) map[method] = original;
+      for (const [type, listener] of events) map.off(type, listener);
+      document.removeEventListener("click", onClick, true);
+    };
+  });
+}
+
 export async function finishTerrainObservation(page, testInfo) {
   const observation = observations.get(page);
   if (!observation) return;
@@ -78,12 +121,14 @@ export async function finishTerrainObservation(page, testInfo) {
           };
         }),
       ).catch(() => "page unavailable");
-      const body = JSON.stringify({ terrain: dom, ...observation.evidence }, null, 2);
+      const compass = await page.evaluate(() => window.terrainCompassTrace).catch(() => undefined);
+      const body = JSON.stringify({ terrain: dom, compass, ...observation.evidence }, null, 2);
       // The job log remains useful even before CI's failure artifacts arrive.
       console.error("Terrain failure diagnostics:\n" + body);
       await testInfo.attach("terrain-diagnostics", { body, contentType: "application/json" });
     }
   } finally {
+    await page.evaluate(() => window.terrainCompassTraceCleanup?.()).catch(() => {});
     observation.detach();
     observations.delete(page);
   }

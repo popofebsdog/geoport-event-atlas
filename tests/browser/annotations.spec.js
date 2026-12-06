@@ -1,3 +1,4 @@
+import { saveAnnotations } from "./support/annotations";
 import { API_BASE, UI_ORIGIN } from "./support/api";
 import { writeKml, readKml } from "../../shared/kml.js";
 import { openAnnotations } from "./support/maps";
@@ -79,28 +80,25 @@ test("project geometry imports atomically, stays isolated, exports and deletes w
     await page.locator(`[data-project-id="${project.id}"]`).click();
     await openAnnotations(page, 0);
     await expect(page.getByText("地圖標註 · 0", { exact: true })).toBeVisible();
-    await page
-      .getByLabel("匯入 KML 或 KMZ")
-      .setInputFiles({
-        name: "sample.kml",
-        mimeType: "application/vnd.google-earth.kml+xml",
-        buffer: Buffer.from(
-          writeKml(
-            collection.features.map((feature) => ({
-              ...feature.properties,
-              description: feature.properties.description || "",
-              geometry: feature.geometry,
-            })),
-          ),
+    await page.getByLabel("匯入 KML 或 KMZ").setInputFiles({
+      name: "sample.kml",
+      mimeType: "application/vnd.google-earth.kml+xml",
+      buffer: Buffer.from(
+        writeKml(
+          collection.features.map((feature) => ({
+            ...feature.properties,
+            description: feature.properties.description || "",
+            geometry: feature.geometry,
+          })),
         ),
-      });
+      ),
+    });
     const dialog = page.getByRole("dialog", { name: "儲存地圖標註" });
     await expect(dialog.getByText("將新增 3 筆標註")).toBeVisible();
     await dialog
       .getByLabel("管理員金鑰")
       .fill("local-development-only-not-for-production");
-    await dialog.getByRole("button", { name: "儲存標註", exact: true }).click();
-    await expect(dialog).not.toBeVisible();
+    await saveAnnotations(dialog);
     await expect(
       page.getByRole("button", { name: "定位標註：匯入站點" }),
     ).toBeVisible();
@@ -189,13 +187,31 @@ test("map drawing saves a point, line and polygon without creating extra project
   page,
   request,
 }) => {
+  // Three sequential saves each have the app's 15s API budget, plus map setup.
+  test.setTimeout(90000);
   const project = await request
     .post(`${API_BASE}/api/projects`, {
       headers,
       data: { name: "地圖繪製測試", lat: 24, lng: 121 },
     })
     .then((r) => r.json());
+  let pendingSave;
   try {
+    await page.route(`**/api/projects/${project.id}/features`, (route) => {
+      if (
+        route.request().method() !== "POST" ||
+        route.request().postDataJSON().geojson.features[0].properties.name !==
+          "繪製巡查線"
+      )
+        return route.continue();
+      pendingSave = (async () => {
+        const response = await route.fetch();
+        // A real POST may finish after a UI assertion's 5s, within the app's 15s.
+        await new Promise((resolve) => setTimeout(resolve, 6000));
+        await route.fulfill({ response });
+      })();
+      return pendingSave;
+    });
     await page.route("**/tile.openstreetmap.org/**", (r) => r.abort());
     await page.route("**/services.arcgisonline.com/**", (r) => r.abort());
     await page.goto("/");
@@ -233,10 +249,7 @@ test("map drawing saves a point, line and polygon without creating extra project
       await dialog
         .getByLabel("管理員金鑰")
         .fill("local-development-only-not-for-production");
-      await dialog
-        .getByRole("button", { name: "儲存標註", exact: true })
-        .click();
-      await expect(dialog).not.toBeVisible();
+      await saveAnnotations(dialog);
       await expect(
         page.getByRole("button", { name: `定位標註：${name}` }),
       ).toBeVisible();
@@ -263,6 +276,7 @@ test("map drawing saves a point, line and polygon without creating extra project
       path: "test-results/project-annotations-mobile.png",
     });
   } finally {
+    await pendingSave?.catch(() => {});
     await fetch(`${API_BASE}/api/projects/${project.id}`, {
       method: "DELETE",
       headers,

@@ -61,14 +61,14 @@
   bottom: 1rem;
   list-style: none;
   padding: 0.5rem;
-  background: white;
+  background: var(--surface, #fff);
 }
 .terrain-keyboard-records button,
 :deep(.terrain-record-link) {
   min-height: 2.75rem;
   display: block;
   border: 0;
-  background: white;
+  background: var(--surface, #fff);
   color: var(--ink, #202124);
   padding: 0.5rem;
   cursor: pointer;

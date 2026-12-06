@@ -121,6 +121,9 @@ test("stalled terrain has a bounded loading state and releases its map before re
 test("real WebGL terrain uses DEM, keeps styled holes, selects records, synchronizes views and disposes", async ({
   page,
 }) => {
+  // This scenario covers multiple source loads, camera moves and cleanup.
+  // Each source/interaction assertion retains its own bounded deadline.
+  test.setTimeout(90000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await fixtureImagery(page);

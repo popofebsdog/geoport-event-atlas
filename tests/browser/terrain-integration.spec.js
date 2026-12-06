@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import {
   observeTerrain,
+  observeTerrainCompass,
   waitForTerrain,
   finishTerrainObservation,
 } from "./support/terrain.js";
@@ -318,6 +319,7 @@ test("3D compass visibly labels north, follows bearing, resets north with keyboa
     await selectRecordKind(page, "事件時間軸");
     await open3d(page);
     await waitForTerrain(page);
+    await observeTerrainCompass(page);
     const compass = page.getByRole("button", {
       name: "3D 指北針：回正北方（保持傾角）",
       exact: true,
@@ -349,6 +351,17 @@ test("3D compass visibly labels north, follows bearing, resets north with keyboa
       62,
     );
     await page.setViewportSize({ width: 390, height: 844 });
+    // Let browser layout/ResizeObserver delivery and the real renderer settle
+    // before testing the next input, rather than sampling the old canvas size.
+    await page.evaluate(() => new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    ));
+    await waitForTerrain(page);
+    await expect.poll(() => page.evaluate(() => {
+      const map = window.appTerrain, canvas = map.getCanvas(), container = map.getContainer();
+      return canvas.clientWidth === container.clientWidth &&
+        canvas.clientHeight === container.clientHeight && !map.isMoving();
+    })).toBe(true);
     await expect
       .poll(() =>
         compass.evaluate((node) => {
@@ -397,6 +410,9 @@ test("real App 3D uses filtered records and annotation visibility, preserves bas
   page,
   request,
 }, testInfo) => {
+  // This scenario covers multiple source loads, camera moves and cleanup.
+  // Each source/interaction assertion retains its own bounded deadline.
+  test.setTimeout(90000);
   const data = await populatedProject(request),
     errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -438,27 +454,36 @@ test("real App 3D uses filtered records and annotation visibility, preserves bas
         window.appTerrain.queryTerrainElevation([121.4, 24.67]),
       ),
     ).toBeGreaterThan(0);
-    await page.getByLabel("外觀", { exact: true }).selectOption("dark");
-    const contrast = await page
-      .getByRole("button", { name: "選取3D紀錄：地形事件甲", exact: true })
-      .evaluate((node) => {
-        const style = getComputedStyle(node);
-        const luminance = (value) => {
-          const rgb = value
-            .match(/\d+(?:\.\d+)?/g)
-            .slice(0, 3)
-            .map(Number)
-            .map((n) => n / 255)
-            .map((n) =>
-              n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4,
-            );
-          return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
-        };
-        const a = luminance(style.color),
-          b = luminance(style.backgroundColor);
-        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-      });
-    expect(contrast).toBeGreaterThanOrEqual(4.5);
+    for (const theme of ["light", "dark"]) {
+      await page.getByLabel("外觀", { exact: true }).selectOption(theme);
+      // Measure the settled theme, not an arbitrary frame of the color transition.
+      await page
+        .getByRole("button", { name: "選取3D紀錄：地形事件甲", exact: true })
+        .evaluate((node) =>
+          Promise.all(node.getAnimations().map((animation) => animation.finished)),
+        );
+      const contrast = await page
+        .getByRole("button", { name: "選取3D紀錄：地形事件甲", exact: true })
+        .evaluate((node) => {
+          const style = getComputedStyle(node);
+          const luminance = (value) => {
+            const rgb = value
+              .match(/\d+(?:\.\d+)?/g)
+              .slice(0, 3)
+              .map(Number)
+              .map((n) => n / 255)
+              .map((n) =>
+                n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4,
+              );
+            return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+          };
+          const a = luminance(style.color),
+            b = luminance(style.backgroundColor);
+          return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        });
+      expect(contrast, `${theme} terrain keyboard record contrast`)
+        .toBeGreaterThanOrEqual(4.5);
+    }
     await page
       .getByRole("button", { name: "選取3D紀錄：地形事件甲", exact: true })
       .press("Enter");

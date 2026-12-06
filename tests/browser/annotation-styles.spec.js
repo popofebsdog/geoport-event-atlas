@@ -95,8 +95,54 @@ async function editor(page, name) {
   return dialog;
 }
 async function save(dialog) {
-  await dialog.getByRole("button", { name: "儲存標註", exact: true }).click();
-  await expect(dialog).not.toBeVisible();
+  const page = dialog.page();
+  const alerts = async () =>
+    (await dialog.locator('[role="alert"]').allTextContents()).join("；") ||
+    "無";
+  let response;
+  try {
+    [response] = await Promise.all([
+      page.waitForResponse((result) => {
+        const path = new URL(result.url()).pathname,
+          method = result.request().method();
+        return (
+          (method === "PUT" && /^\/api\/features\/[^/]+$/.test(path)) ||
+          (method === "POST" && /^\/api\/projects\/[^/]+\/features$/.test(path))
+        );
+      }),
+      dialog.getByRole("button", { name: "儲存標註", exact: true }).click(),
+    ]);
+  } catch (error) {
+    throw new Error(`${error.message}\n標註畫面警示：${await alerts()}`, {
+      cause: error,
+    });
+  }
+  const data = await response.json().catch(() => null);
+  const path = new URL(response.url()).pathname,
+    method = response.request().method();
+  const diagnostic = `${method} ${path} HTTP ${response.status()}；回應 ${JSON.stringify(data).slice(0, 1200)}；畫面警示：${await alerts()}`;
+  expect(response.ok(), diagnostic).toBe(true);
+  const features = method === "PUT" ? [data] : data?.items;
+  expect(Array.isArray(features) && features.length > 0, diagnostic).toBe(true);
+  for (const feature of features)
+    expect(feature, diagnostic).toMatchObject({
+      id: expect.any(String),
+      name: expect.any(String),
+      geometry: { type: expect.any(String) },
+    });
+  if (method === "PUT") {
+    expect(data.id, diagnostic).toBe(
+      decodeURIComponent(path.split("/").at(-1)),
+    );
+    expect(data.name, diagnostic).toBe(response.request().postDataJSON().name);
+  }
+  try {
+    await expect(dialog, diagnostic).not.toBeVisible();
+  } catch (error) {
+    throw new Error(`${error.message}\n標註畫面警示：${await alerts()}`, {
+      cause: error,
+    });
+  }
 }
 async function stored(request, project) {
   return (
@@ -105,6 +151,41 @@ async function stored(request, project) {
       .then((r) => r.json())
   ).items;
 }
+
+test("a valid slow PUT remains pending until its feature response arrives", async ({
+  page,
+  request,
+}) => {
+  const { project, items } = await fixture(request, page);
+  let pending;
+  try {
+    await page.route(`**/api/features/${items[0].id}`, (route) => {
+      pending = (async () => {
+        const response = await route.fetch();
+        expect(response.status()).toBe(200);
+        // Longer than a UI assertion's 5s, within the app's 15s API budget.
+        await new Promise((resolve) => setTimeout(resolve, 6000));
+        await route.fulfill({ response });
+      })();
+      return pending;
+    });
+    const dialog = await editor(page, "舊觀測點");
+    await dialog
+      .getByLabel("標註名稱", { exact: true })
+      .fill("慢回應仍正確保存");
+    await save(dialog);
+    const point = (await stored(request, project)).find(
+      (feature) => feature.id === items[0].id,
+    );
+    expect(point).toMatchObject({
+      name: "慢回應仍正確保存",
+      geometry: definitions[0][1],
+    });
+  } finally {
+    await pending?.catch(() => {});
+    await request.delete(`${API_BASE}/api/projects/${project.id}`, { headers });
+  }
+});
 
 test("legacy point can edit its name, description, association and symbol then reload without changing geometry", async ({
   page,

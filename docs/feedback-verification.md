@@ -6,7 +6,7 @@
 
 | 規格 | 實際行為及主要證據 |
 | --- | --- |
-| R01 分類 | 事件／現調／模擬分析／研判四個檢視，另在左側提供「全部」合看；地圖與清單共用分類及篩選，舊現調不硬塞事件時序。all是前端檢視而非可儲存類別。all-records、feedback-reading/input、feedback-api與presentation測試。 |
+| R01 分類 | 事件／現調／模擬分析／研判四個檢視，另在上方提供「全部」合看；地圖與清單共用分類及篩選，舊現調不硬塞事件時序。all是前端檢視而非可儲存類別。all-records、feedback-reading/input、feedback-api與presentation測試。 |
 | R02 名稱與指北針 | 預設只固定選取名稱，hover與共點逐筆仍可讀，可開全部名稱；2D指北針。map-context、map-labels。 |
 | R03 閱讀 | 桌機地圖與閱讀區各半，可展開；手機上下分區，兩區均在可視範圍內，展開後隱藏地圖，關閉回原焦點。feedback-reading、reader、pdf、photos。 |
 | R04 HTTP | HTTP只提供原網站入口，HTTPS預覽與安全抓取規則保留；不抓取HTTP或放入HTTPS iframe。feedback-input/API與media安全測試。 |

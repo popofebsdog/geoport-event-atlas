@@ -1,6 +1,14 @@
 import { test, expect } from "@playwright/test";
+import {
+  observeTerrain,
+  waitForTerrain,
+  finishTerrainObservation,
+} from "./support/terrain.js";
 import { API_BASE, UI_ORIGIN } from "./support/api";
 import { readRecord, selectRecordKind } from "./support/records.js";
+test.beforeEach(({ page }) => observeTerrain(page));
+test.afterEach(({ page }, testInfo) => finishTerrainObservation(page, testInfo));
+
 const headers = {
   Origin: UI_ORIGIN,
   Authorization: "Bearer local-development-only-not-for-production",
@@ -232,13 +240,13 @@ test("live basemap stays painted after dark Reader and repeated desktop/mobile 3
       page.getByRole("dialog", { name: "事件網頁閱讀區", exact: true }),
     ).toBeVisible();
     await open3d(page);
-    await expect(page.locator('[data-terrain-state="ready"]')).toBeVisible({
+    await waitForTerrain(page, "ready", {
       timeout: 45000,
     });
     await page.getByRole("button", { name: "展開閱讀區", exact: true }).click();
     await expect(page.locator(".project-map-panel")).toBeHidden();
     await page.getByRole("button", { name: "縮回閱讀區", exact: true }).click();
-    await expect(page.locator('[data-terrain-state="ready"]')).toBeVisible({
+    await waitForTerrain(page, "ready", {
       timeout: 45000,
     });
     await page
@@ -260,13 +268,13 @@ test("live basemap stays painted after dark Reader and repeated desktop/mobile 3
     await page.setViewportSize({ width: 390, height: 844 });
     for (let cycle = 0; cycle < 2; cycle++) {
       await open3d(page);
-      await expect(page.locator('[data-terrain-state="ready"]')).toBeVisible({
+      await waitForTerrain(page, "ready", {
         timeout: 45000,
       });
       await page.getByRole("button", { name: "時間軸", exact: true }).click();
       await expect(page.locator(".project-map-panel")).toBeHidden();
       await page.getByRole("button", { name: "地圖", exact: true }).click();
-      await expect(page.locator('[data-terrain-state="ready"]')).toBeVisible({
+      await waitForTerrain(page, "ready", {
         timeout: 45000,
       });
       await page
@@ -309,7 +317,7 @@ test("3D compass visibly labels north, follows bearing, resets north with keyboa
     await observeRealTerrain(page);
     await selectRecordKind(page, "事件時間軸");
     await open3d(page);
-    await expect(page.locator('[data-terrain-state="ready"]')).toBeVisible();
+    await waitForTerrain(page);
     const compass = page.getByRole("button", {
       name: "3D 指北針：回正北方（保持傾角）",
       exact: true,
@@ -409,7 +417,7 @@ test("real App 3D uses filtered records and annotation visibility, preserves bas
       .getByRole("checkbox", { name: "顯示地質圖圖層", exact: true })
       .check();
     await open3d(page);
-    await expect(page.locator('[data-terrain-state="ready"]')).toBeVisible();
+    await waitForTerrain(page);
     await expect
       .poll(() => recordIds(page))
       .toEqual(
@@ -612,6 +620,7 @@ test("real App DEM failure and project navigation dispose terrain without stale 
     await page.goto(`/#/projects/${data.project.id}`);
     await observeRealTerrain(page);
     await open3d(page);
+    await waitForTerrain(page, "error");
     await expect(
       page.getByText("地形或影像來源無法載入，請返回 2D 地圖", { exact: true }),
     ).toBeVisible();
@@ -629,7 +638,7 @@ test("real App DEM failure and project navigation dispose terrain without stale 
       route.fulfill({ contentType: "image/png", body: image }),
     );
     await open3d(page);
-    await expect(page.locator('[data-terrain-state="ready"]')).toBeVisible();
+    await waitForTerrain(page);
     await page.goto(`/#/projects/${other.id}`);
     await expect(
       page.getByRole("heading", { name: "切換後的3D專案", exact: true }),
@@ -639,7 +648,7 @@ test("real App DEM failure and project navigation dispose terrain without stale 
       .poll(() => page.evaluate(() => window.appTerrainRemovals))
       .toBe(2);
     await open3d(page);
-    await expect(page.locator('[data-terrain-state="ready"]')).toBeVisible();
+    await waitForTerrain(page);
     await page
       .getByRole("button", { name: "所有地區專案", exact: true })
       .click();

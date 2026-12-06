@@ -1,8 +1,16 @@
 import { test, expect } from "@playwright/test";
+import {
+  observeTerrain,
+  waitForTerrain,
+  finishTerrainObservation,
+} from "./support/terrain.js";
 import { readFile } from "node:fs/promises";
 import { RECORD_KINDS } from "../../shared/records.js";
 import { recordVisual } from "../../src/lib/timeline.js";
 import { readRecord, selectRecordKind } from "./support/records.js";
+test.beforeEach(({ page }) => observeTerrain(page));
+test.afterEach(({ page }, testInfo) => finishTerrainObservation(page, testInfo));
+
 const image = await readFile(
   new URL("../fixtures/terrain-dem-fixture.png", import.meta.url),
 );
@@ -127,7 +135,7 @@ test("category icons remain readable and the same filters control the real 3D re
   await expect(page.locator("#map .event-pin")).toHaveCount(4);
   await page.getByRole("button", { name: "地圖底圖", exact: true }).click();
   await page.getByRole("radio", { name: "3D地形", exact: true }).click();
-  await expect(page.locator('[data-terrain-state="ready"]')).toBeVisible();
+  await waitForTerrain(page);
   await icons(page);
   for (const kind of Object.keys(RECORD_KINDS)) {
     await selectRecordKind(page, RECORD_KINDS[kind]);
@@ -189,7 +197,7 @@ test("mobile event Reader keeps north, zoom, drawing and its scoped category ico
   await expect(page.locator(".map-record-legend")).toHaveCount(0);
   await page.getByRole("button", { name: "地圖底圖", exact: true }).click();
   await page.getByRole("radio", { name: "3D地形", exact: true }).click();
-  await expect(page.locator('[data-terrain-state="ready"]')).toBeVisible();
+  await waitForTerrain(page);
   await icons(page, ["event"]);
   await expect(
     page

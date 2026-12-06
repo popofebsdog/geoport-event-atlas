@@ -1,5 +1,13 @@
 import { test, expect } from "@playwright/test";
+import {
+  observeTerrain,
+  waitForTerrain,
+  finishTerrainObservation,
+} from "./support/terrain.js";
 import { readFile } from "node:fs/promises";
+
+test.beforeEach(({ page }) => observeTerrain(page));
+test.afterEach(({ page }, testInfo) => finishTerrainObservation(page, testInfo));
 
 const fixture = await readFile(
   new URL("../fixtures/terrain-dem-fixture.png", import.meta.url),
@@ -41,12 +49,36 @@ test("unsupported WebGL provides a clear return to the existing 2D map", async (
   await expect(page.locator("#returned-2d")).toBeVisible();
 });
 
+test("a six-second worker startup within the source budget still renders real terrain", async ({
+  page,
+}) => {
+  let workerRequested = false;
+  await page.route(/maplibre-gl-worker.*[?&]worker_file(?:&|$)/, async (route) => {
+    workerRequested = true;
+    await new Promise((resolve) => setTimeout(resolve, 6000));
+    await route.continue().catch(() => {});
+  });
+  await fixtureImagery(page);
+  await page.route("**/elevation-tiles-prod/**", (route) =>
+    route.fulfill({ contentType: "image/png", body: fixture }),
+  );
+  await openTerrain(page);
+  await waitForTerrain(page);
+  expect(workerRequested).toBe(true);
+  expect(
+    await page.evaluate(() =>
+      window.terrainInstance.queryTerrainElevation([121.4, 24.67]),
+    ),
+  ).toBeGreaterThan(0);
+});
+
 test("a failed DEM never reports ready and offers a working 2D fallback", async ({
   page,
 }) => {
   await fixtureImagery(page);
   await page.route("**/elevation-tiles-prod/**", (route) => route.abort());
   await openTerrain(page);
+  await waitForTerrain(page, "error");
   await expect(
     page.getByText("地形或影像來源無法載入，請返回 2D 地圖", { exact: true }),
   ).toBeVisible();
@@ -96,7 +128,7 @@ test("real WebGL terrain uses DEM, keeps styled holes, selects records, synchron
     route.fulfill({ contentType: "image/png", body: fixture }),
   );
   await openTerrain(page);
-  await expect(page.locator('[data-terrain-state="ready"]')).toBeVisible();
+  await waitForTerrain(page);
   const detail = await page.evaluate(() => {
     const map = window.terrainInstance;
     return {
@@ -238,7 +270,7 @@ test("a stalled DEM after moving an already loaded terrain also times out", asyn
   });
   try {
     await openTerrain(page);
-    await expect(page.locator('[data-terrain-state="ready"]')).toBeVisible();
+    await waitForTerrain(page);
     stalled = true;
     const requested = page.waitForRequest("**/elevation-tiles-prod/**");
     await page.evaluate(() =>
@@ -263,7 +295,7 @@ test("live public Taiwan terrain decodes actual elevation and satellite imagery 
   );
   test.setTimeout(60000);
   await openTerrain(page);
-  await expect(page.locator('[data-terrain-state="ready"]')).toBeVisible({
+  await waitForTerrain(page, "ready", {
     timeout: 45000,
   });
   const evidence = await page.evaluate(() => ({

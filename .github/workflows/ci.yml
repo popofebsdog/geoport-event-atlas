@@ -30,3 +30,11 @@ jobs:
       - run: npx playwright install --only-shell chromium
       - run: npm run test:e2e
       - run: npm run build
+      - name: Save failed browser diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-failures-${{ matrix.runtime }}
+          path: .local/e2e-${{ matrix.runtime }}/**/error-context.md
+          include-hidden-files: true
+          retention-days: 7

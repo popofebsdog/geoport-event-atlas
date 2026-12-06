@@ -44,6 +44,8 @@ Express測試涵蓋精確method／大小寫／結尾斜線／識別碼、CORS與
 
 最後複閱兩項尾端修正：absolute-form HTTP 請求保留 Express 所需的原始協定／主機前綴，但 Web Request 仍使用固定 canonical origin；宣告超限 Content-Length 在上傳前立即回 413，完整上傳與 chunked 限制仍保持一致。相關先失敗再修正的回歸測試已通過。
 
+另外複驗 standalone Express factory 的安全 transport 預設：即使外部 env 明確帶入 `PUBLIC_FETCH: undefined`，仍使用 Node 的 DNS 固定安全 transport，保留測試網段拒絕與 SSRF 限制；獨立回歸測試通過，沒有退回未固定 DNS 的全域 fetch。
+
 本輪未修改 Express owner 的 production 檔案；獨立原始 HTTP 實驗保留於 `.local/review-express.mjs`。本次架構安全檢核範圍沒有未解決 P0／P1／P2；不將此結論延伸為尚未完成的 PDF 功能驗收。
 
 ## 移交邊界

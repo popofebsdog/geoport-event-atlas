@@ -1,3 +1,4 @@
+import { readRecord } from "./support/records";
 import { API_BASE, UI_ORIGIN } from "./support/api";
 import { test, expect } from "@playwright/test";
 const headers = {
@@ -44,9 +45,7 @@ test("Drive denied preview can be retried after sharing; account URLs normalize 
     );
     await page.goto("/");
     await page.getByRole("button", { name: /● Drive 回歸測試/ }).click();
-    await page
-      .getByRole("button", { name: /Drive 權限測試.*查看紀錄/ })
-      .click();
+    await readRecord(page, "Drive 權限測試");
     const frame = page.frameLocator("iframe");
     await expect(page.locator("iframe")).toHaveAttribute(
       "src",
@@ -96,9 +95,7 @@ test("Drive denied preview can be retried after sharing; account URLs normalize 
     );
     await page.getByRole("button", { name: "重新同步" }).click();
     await refreshed;
-    await page
-      .getByRole("button", { name: /Drive 權限測試.*查看紀錄/ })
-      .click();
+    await readRecord(page, "Drive 權限測試");
     await expect(page.locator("iframe")).toHaveCount(0);
     await expect
       .poll(() =>

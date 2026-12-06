@@ -1,63 +1,131 @@
 <script setup>
+import { ref, nextTick } from "vue";
 import { useWorkspace } from "../composables/workspaceContext";
 import { recordVisual } from "../lib/timeline";
-import { EVENT_TYPES, RECORD_KINDS } from "../../shared/records";
+import { RECORD_KINDS } from "../../shared/records";
+import { splitStoredMedia } from "../../shared/photo-media";
 const {
-  events,
   kindEvents,
   activeRecordKind,
   visibleEvents,
   hasFilters,
   filterCategory,
+  showAllNames,
   filterFrom,
   filterTo,
   mapMode,
   focusedEventId,
   selected,
-  activeEvent,
   dateFormat,
   pickEvent,
-  view,
-  locateEvent,
   editRecord,
   askDelete,
+  openForm,
+  scrollGuideEnabled,
+  toggleScrollGuide,
 } = useWorkspace();
+const filtersPanel = ref(null),
+  fromInput = ref(null);
+function mediaSummary(record) {
+  const { photos, animations, unknown } = splitStoredMedia(record);
+  return [
+    photos.length ? `${photos.length} 張照片` : "",
+    animations.length ? `${animations.length} 個 GIF` : "",
+    unknown.length ? `${unknown.length} 個未知媒體` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+async function clearFilters() {
+  filterCategory.value = "";
+  filterFrom.value = "";
+  filterTo.value = "";
+  filtersPanel.value.open = true;
+  await nextTick();
+  fromInput.value.focus();
+}
+function closeOperations(event) {
+  const details = event.currentTarget.closest("details");
+  details.open = false;
+  details.querySelector("summary").focus();
+}
 </script>
 
 <template>
-  <div>
+  <div class="timeline-content">
     <div class="timeline-label">
-      <h2>{{ RECORD_KINDS[activeRecordKind] }}</h2>
-      <small
-        >{{ hasFilters ? visibleEvents.length + "/" : ""
-        }}{{ kindEvents.length }} 筆 ·
+      <h2>
         {{
-          activeRecordKind === "event" ? "由舊到新" : "按紀錄日期排列"
-        }}</small
+          activeRecordKind === "all"
+            ? "全部資料"
+            : RECORD_KINDS[activeRecordKind]
+        }}
+      </h2>
+      <small>{{
+        activeRecordKind === "event" ? "由舊到新" : "按紀錄日期排列"
+      }}</small>
+    </div>
+    <div class="timeline-context">
+      <section class="filter-summary" aria-label="篩選摘要">
+        <p>
+          <strong>{{ visibleEvents.length }}</strong> /
+          {{ kindEvents.length }} 筆
+          <span>· 清單與地圖同步篩選</span>
+        </p>
+        <div v-if="hasFilters" class="filter-summary-conditions">
+          <span v-if="filterFrom">{{ filterFrom }} 起</span
+          ><span v-if="filterTo">至 {{ filterTo }}</span>
+          <button
+            v-if="visibleEvents.length"
+            type="button"
+            class="text-action"
+            @click="clearFilters"
+          >
+            清除篩選
+          </button>
+        </div>
+      </section>
+      <label class="timeline-name-control"
+        ><input
+          type="checkbox"
+          aria-label="顯示所有名稱"
+          v-model="showAllNames"
+        />顯示所有紀錄名稱</label
       >
+      <div class="timeline-guide-control">
+        <button
+          type="button"
+          aria-label="捲動導覽"
+          :aria-pressed="scrollGuideEnabled"
+          @click="toggleScrollGuide"
+        >
+          {{ scrollGuideEnabled ? "停用捲動導覽" : "啟用捲動導覽" }}</button
+        ><small>開啟後，捲動清單會同步聚焦地圖。</small>
+      </div>
     </div>
     <div class="event-pick-container">
       <button class="map-pick-action" @click="pickEvent">
         {{
-          mapMode === "event" ? "請在地圖上點選事件位置" : "地圖選點新增事件"
+          mapMode === "event"
+            ? activeRecordKind === "event"
+              ? "請在地圖上點選事件位置"
+              : "請在地圖上點選紀錄位置"
+            : activeRecordKind === "event"
+              ? "地圖選點新增事件"
+              : activeRecordKind === "all"
+                ? "地圖選點新增紀錄"
+                : `地圖選點新增${RECORD_KINDS[activeRecordKind]}`
         }}
       </button>
     </div>
-    <details class="timeline-filters">
+    <details ref="filtersPanel" class="timeline-filters">
       <summary>篩選紀錄{{ hasFilters ? " · 已套用" : "" }}</summary>
-      <label
-        >事件類型<select v-model="filterCategory">
-          <option value="">全部類型</option>
-          <option v-for="(label, key) in EVENT_TYPES" :key="key" :value="key">
-            {{ label }}
-          </option>
-        </select></label
-      >
       <div class="field-row">
-        <label>起日<input v-model="filterFrom" type="date" /></label
+        <label
+          >起日<input ref="fromInput" v-model="filterFrom" type="date" /></label
         ><label>迄日<input v-model="filterTo" type="date" /></label>
       </div>
-      <p class="hint">依事件類型與臺灣日期篩選紀錄。</p>
+      <p class="hint">依臺灣日期篩選紀錄。</p>
       <p
         v-if="filterFrom && filterTo && filterFrom > filterTo"
         class="error"
@@ -65,16 +133,6 @@ const {
       >
         起日不可晚於迄日
       </p>
-      <button
-        type="button"
-        @click="
-          filterCategory = '';
-          filterFrom = '';
-          filterTo = '';
-        "
-      >
-        清除篩選
-      </button>
     </details>
     <ol class="timeline">
       <li
@@ -82,19 +140,23 @@ const {
         :key="event.id"
         :data-event-id="event.id"
       >
-        <button
+        <article
           class="event-card"
+          :aria-label="event.title"
+          tabindex="-1"
           :class="[
             { chosen: focusedEventId === event.id },
             'record-kind-' + recordVisual(event).kind,
           ]"
           :style="{ '--record-color': recordVisual(event).color }"
           :aria-current="focusedEventId === event.id ? 'step' : undefined"
-          @click="view(event)"
         >
+          <span v-if="focusedEventId === event.id" class="selection-label"
+            >目前選取</span
+          >
           <time>{{ dateFormat(event.occurred_at, event.date_precision) }}</time
-          ><span class="event-type-badge">{{
-            EVENT_TYPES[event.category || "other"]
+          ><span v-if="activeRecordKind === 'all'" class="event-type-badge">{{
+            recordVisual(event).label
           }}</span>
           <h3>
             <span class="timeline-order" aria-hidden="true">{{
@@ -107,40 +169,59 @@ const {
             >{{ (event.lat ?? selected.lat).toFixed(5) }},
             {{ (event.lng ?? selected.lng).toFixed(5)
             }}{{ event.lat == null ? " · 沿用地點" : "" }}</small
-          ><span class="source-link"
-            >查看紀錄{{
-              event.photos?.length ? `・${event.photos.length} 張照片` : ""
-            }}
-            →</span
-          >
-        </button>
+          ><small v-if="event.photos?.length" class="record-photo-count">{{
+            mediaSummary(event)
+          }}</small>
+        </article>
         <div class="record-actions">
-          <button
-            :aria-label="`定位事件：${event.title}`"
-            @click="locateEvent(event)"
+          <details
+            class="record-management"
+            @keydown.esc.prevent="closeOperations"
           >
-            定位</button
-          ><button
-            :aria-label="`編輯事件：${event.title}`"
-            @click="editRecord('event', event)"
-          >
-            編輯</button
-          ><button
-            class="danger-text"
-            :aria-label="`刪除事件：${event.title}`"
-            @click="askDelete('events', event)"
-          >
-            刪除
-          </button>
+            <summary role="button" :aria-label="`紀錄操作：${event.title}`">
+              更多操作
+            </summary>
+            <div class="record-management-actions">
+              <button
+                :aria-label="`編輯事件：${event.title}`"
+                @click="editRecord('event', event)"
+              >
+                編輯</button
+              ><button
+                class="danger-text"
+                :aria-label="`刪除事件：${event.title}`"
+                @click="askDelete('events', event)"
+              >
+                刪除
+              </button>
+            </div>
+          </details>
         </div>
       </li>
     </ol>
-    <p v-if="kindEvents.length && !visibleEvents.length" class="empty-small">
-      沒有符合篩選條件的事件。可展開篩選紀錄並清除條件。
-    </p>
-    <div v-if="!kindEvents.length" class="empty-small">
-      <p>{{ activeRecordKind === "event" ? "尚無事件" : "尚無此類資料" }}</p>
-      <p class="hint">新增調查、雨量站或災害紀錄，並為每張圖卡設定位置。</p>
-    </div>
+    <section
+      v-if="kindEvents.length && !visibleEvents.length"
+      class="timeline-empty empty-small"
+      role="status"
+      aria-label="沒有符合的紀錄"
+    >
+      <h3>沒有符合的紀錄</h3>
+      <p>調整日期，或清除條件查看此分類的全部紀錄。</p>
+      <button type="button" @click="clearFilters">清除篩選</button>
+    </section>
+    <section
+      v-if="!kindEvents.length"
+      class="timeline-empty empty-small"
+      role="status"
+      aria-label="尚無此類資料"
+    >
+      <h3>{{ activeRecordKind === "event" ? "尚無事件" : "尚無此類資料" }}</h3>
+      <p>
+        新增一筆{{
+          activeRecordKind === "all" ? "調查" : RECORD_KINDS[activeRecordKind]
+        }}紀錄，保留來源與位置供後續判讀。
+      </p>
+      <button type="button" @click="openForm('event')">新增此類紀錄</button>
+    </section>
   </div>
 </template>

@@ -55,6 +55,16 @@ export const EXTERNAL_LAYERS = [
     description: "官方不連續面圖層；並非獨立劈理圖層，僅顯示來源已有資料。",
   },
   {
+    id: "cleavage",
+    name: "劈理（葉理）位態",
+    type: "geojson",
+    sourceLabel: "地質雲｜劈理（葉理）位態",
+    sourceUrl: "https://www.geologycloud.tw/api/v1/zh-tw/Discontinuity",
+    scale: "官方未提供比例尺",
+    description: "獨立 D303 劈理資料；空白不代表當地沒有劈理。Direct、Angle 保留官方原始角度值，不推定走向或傾向。放大至一度以內的視窗查詢。",
+    opacity: 0.85,
+  },
+  {
     id: "contours",
     name: "等高線",
     type: "wms",

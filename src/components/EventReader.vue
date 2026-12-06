@@ -11,18 +11,21 @@ import {
 import { useWorkspace } from "../composables/workspaceContext";
 import { api, photoUrl, pdfUrl } from "../services/api";
 import { linkedMedia, pdfPage } from "../lib/media";
-import { EVENT_TYPES } from "../../shared/records";
+import { RECORD_KINDS, recordKind } from "../../shared/records";
+import { splitStoredMedia } from "../../shared/photo-media.js";
 import EventTour from "./EventTour.vue";
 const PdfPreview = defineAsyncComponent(() => import("./PdfPreview.vue"));
+const ImageComparison = defineAsyncComponent(
+  () => import("./ImageComparison.vue"),
+);
 const {
   activeEvent,
+  events,
   readerWide,
   visibleEvents,
   focusedEvent,
   focusedEventId,
-  tourOverview,
   readTourEvent,
-  overviewEvents,
   dateFormat,
   closeReader,
 } = useWorkspace();
@@ -31,6 +34,7 @@ const readerDialog = ref(null),
   previewVersion = ref(0),
   readerTab = ref("link"),
   mediaError = ref(""),
+  mediaVersion = ref(0),
   detectedMedia = ref(null);
 const activeMedia = computed(() => {
   const initial = linkedMedia(activeEvent.value?.url);
@@ -43,18 +47,39 @@ const activeMedia = computed(() => {
     : initial;
 });
 const hasReaderLink = computed(() => activeMedia.value.kind !== "none");
+const storedMedia = computed(() => splitStoredMedia(activeEvent.value));
+const activeAssets = computed(() => readerTab.value === "animations" ? storedMedia.value.animations : readerTab.value === "media" ? storedMedia.value.unknown : storedMedia.value.photos);
+const assetLabel = computed(() => readerTab.value === "animations" ? "GIF動畫" : readerTab.value === "media" ? "媒體" : "照片");
+const comparisonPhotos = computed(() =>
+  events.value.flatMap((event) =>
+    splitStoredMedia(event).photos.map((photo, index) => ({
+      ...photo,
+      src: photoUrl(photo.id),
+      label: `${event.title}・照片 ${index + 1}・${dateFormat(event.occurred_at, event.date_precision)}`,
+    })),
+  ),
+);
+watch(readerTab, () => { mediaError.value = ""; mediaVersion.value++; });
+function assetError(event) {
+  const { mediaTab, photoId, recordId, version } = event.currentTarget.dataset;
+  if (mediaTab === readerTab.value && recordId === String(activeEvent.value?.id ?? "") &&
+      version === String(mediaVersion.value) && activeAssets.value.some(media => media.id === photoId))
+    mediaError.value = `${assetLabel.value}載入失敗，請稍後重試。`;
+}
 function reloadPreview() {
   embedLoading.value = true;
   mediaError.value = "";
   previewVersion.value++;
 }
 watch(activeEvent, async (event) => {
+  mediaVersion.value++;
   if (!event) return;
   mediaError.value = "";
   detectedMedia.value = null;
   previewVersion.value = 0;
   const initial = linkedMedia(event.url);
-  readerTab.value = initial.kind === "none" ? "photos" : "link";
+  const media = splitStoredMedia(event);
+  readerTab.value = initial.kind !== "none" ? "link" : media.photos.length ? "photos" : media.animations.length ? "animations" : media.unknown.length ? "media" : "photos";
   embedLoading.value = ["web", "drive", "image"].includes(initial.kind);
   if (initial.kind === "web")
     api(`/events/${event.id}/media`)
@@ -71,6 +96,7 @@ watch(activeEvent, async (event) => {
       })
       .catch(() => {});
   await nextTick();
+  if (document.activeElement?.closest('.history-navigation [role="tab"]')) return;
   readerDialog.value
     ?.querySelector('[aria-label="關閉事件網頁"]')
     ?.focus({ preventScroll: true });
@@ -100,7 +126,10 @@ onBeforeUnmount(() => document.removeEventListener("keydown", escapeReader));
     <section
       class="reader"
       :class="{
-        'reader-text-only': !hasReaderLink && !activeEvent.photos?.length,
+        'reader-text-only':
+          readerTab !== 'compare' &&
+          !hasReaderLink &&
+          !activeEvent.photos?.length,
       }"
     >
       <header>
@@ -121,16 +150,14 @@ onBeforeUnmount(() => document.removeEventListener("keydown", escapeReader));
         reader
         :events="visibleEvents"
         :current-id="focusedEventId"
-        :overview="tourOverview"
         @select="readTourEvent"
-        @overview="overviewEvents"
       />
       <details
         class="reader-event-info"
         :open="!hasReaderLink && !activeEvent.photos?.length"
       >
         <summary>
-          事件資料 · {{ EVENT_TYPES[activeEvent.category || "other"] }}
+          紀錄資料 · {{ RECORD_KINDS[recordKind(activeEvent)] }}
         </summary>
         <p v-if="activeEvent.description" class="reader-description">
           {{ activeEvent.description }}
@@ -157,36 +184,63 @@ onBeforeUnmount(() => document.removeEventListener("keydown", escapeReader));
           </dd>
         </dl>
       </details>
-      <div
-        v-if="hasReaderLink && activeEvent.photos?.length"
-        class="reader-tabs"
-        role="group"
-        aria-label="閱讀內容"
-      >
+      <div class="reader-tabs" role="group" aria-label="閱讀內容">
         <button
+          v-if="hasReaderLink"
           :aria-pressed="readerTab === 'link'"
           @click="readerTab = 'link'"
         >
           {{ activeMedia.kind === "image" ? "連結圖片" : "網頁" }}</button
         ><button
+          v-if="storedMedia.photos.length || !activeEvent.photos?.length"
           :aria-pressed="readerTab === 'photos'"
           @click="readerTab = 'photos'"
         >
-          照片（{{ activeEvent.photos.length }}）
+          照片（{{ storedMedia.photos.length }}）
+        </button>
+        <button v-if="storedMedia.animations.length" :aria-pressed="readerTab === 'animations'" @click="readerTab = 'animations'">
+          GIF動畫（{{ storedMedia.animations.length }}）
+        </button>
+        <button v-if="storedMedia.unknown.length" :aria-pressed="readerTab === 'media'" @click="readerTab = 'media'">
+          媒體（{{ storedMedia.unknown.length }}）
+        </button>
+        <button
+          v-if="storedMedia.photos.length"
+          :aria-pressed="readerTab === 'compare'"
+          @click="readerTab = 'compare'"
+        >
+          照片比較
         </button>
       </div>
-      <p v-if="mediaError" role="alert" class="error">{{ mediaError }}</p>
+      <p
+        v-if="mediaError && readerTab !== 'compare'"
+        role="alert"
+        class="error"
+      >
+        {{ mediaError }}
+      </p>
+      <ImageComparison
+        v-if="readerTab === 'compare'"
+        class="reader-comparison-pane"
+        :photos="comparisonPhotos"
+        :initial-photo-id="storedMedia.photos[0]?.id || ''"
+      />
       <div
-        v-if="readerTab === 'photos' || !hasReaderLink"
-        class="event-photos reader-photo-pane"
+        v-else-if="['photos', 'animations', 'media'].includes(readerTab)"
+        class="event-photos"
+        :class="{ 'reader-photo-pane': readerTab === 'photos', 'reader-animation-pane': readerTab === 'animations', 'reader-unknown-pane': readerTab === 'media' }"
       >
         <img
-          v-for="(photo, index) in activeEvent.photos"
-          :key="photo"
-          :src="photoUrl(photo)"
-          :alt="`${activeEvent.title}・照片 ${index + 1}`"
+          v-for="(photo, index) in activeAssets"
+          :key="`${activeEvent.id}:${photo.id}:${mediaVersion}`"
+          :src="photoUrl(photo.id)"
+          :alt="`${activeEvent.title}・${assetLabel} ${index + 1}`"
+          :data-media-tab="readerTab"
+          :data-photo-id="photo.id"
+          :data-record-id="activeEvent.id"
+          :data-version="mediaVersion"
           loading="lazy"
-          @error="mediaError = '照片載入失敗，請稍後重試。'"
+          @error="assetError"
         />
       </div>
       <div v-else class="reader-web-pane">
@@ -275,3 +329,5 @@ onBeforeUnmount(() => document.removeEventListener("keydown", escapeReader));
     </section>
   </section>
 </template>
+
+<style src="../styles/components/event-reader.css" scoped></style>

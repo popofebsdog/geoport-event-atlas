@@ -26,7 +26,29 @@ export function useProjectMap({
     setExternalOpacity,
     retryExternalLayer,
   } = layers;
-  let map, markers, observer;
+  let map, markers, observer, animatingMap, pendingCamera;
+  function zoomTransition(event) {
+    animatingMap = event.target;
+  }
+  function zoomFinished(event) {
+    if (animatingMap === event.target) animatingMap = null;
+    const pending = pendingCamera;
+    if (pending?.instance === event.target) {
+      pendingCamera = null;
+      if (map === event.target && map.getContainer().isConnected)
+        pending.action(event.target);
+    }
+  }
+  function runCamera(action) {
+    if (!map) return;
+    if (animatingMap === map) {
+      // Keep one latest camera intent, not an input or animation backlog.
+      pendingCamera = { instance: map, action };
+    } else {
+      pendingCamera = null;
+      if (map.getContainer().isConnected) action(map);
+    }
+  }
   function paint() {
     if (!markers) return;
     // Release interactive labels before rebuilding their markers.
@@ -152,18 +174,26 @@ export function useProjectMap({
     if (map || !document.getElementById("map")) return;
     map = L.map("map", {
       zoomControl: false,
-      zoomAnimation: false,
+      zoomAnimation: true,
       fadeAnimation: false,
       zoomSnap: 0,
       zoomDelta: 0.25,
       wheelPxPerZoomLevel: 120,
     }).setView([23.85, 121], 7);
+    // Prepare the quarter-step duration before Leaflet's first proxy transform.
+    // Updating it in zoomanim is too late once another listener flushes style.
+    const duration = Math.max(50, Math.min(250, map.options.zoomDelta * 250));
+    map
+      .getContainer()
+      .style.setProperty("--atlas-zoom-duration", `${duration}ms`);
     // Keep actionable symbols above name labels, including nearby focused labels.
     map.getPane("markerPane").style.zIndex = "660";
     layers.attach(map);
     addZoomControls(map, onFit);
     markers = L.layerGroup().addTo(map);
     mapRef.value = map;
+    map.on("zoomanim", zoomTransition);
+    map.on("zoomend", zoomFinished);
     map.on("click", (event) => onPick(event.latlng));
     const instance = map;
     observer = new ResizeObserver((entries) => {
@@ -179,16 +209,26 @@ export function useProjectMap({
     paint();
   }
   function destroy() {
+    pendingCamera = null;
     observer?.disconnect();
     observer = null;
     mapRef.value = null;
-    map?.stop();
+    const instance = map,
+      finishingZoom = instance && animatingMap === instance;
+    instance?.stop();
     layers.detach();
     markers?.eachLayer((marker) => {
       marker.unbindTooltip();
       marker.unbindPopup();
     });
-    map?.remove();
+    instance?.off("zoomanim", zoomTransition);
+    instance?.off("zoomend", zoomFinished);
+    // Leaflet 1.9 still has a 250 ms fallback after its CSS zoom starts.
+    // Release workspace state now, but keep the old map's geometry alive until
+    // its public zoomend so that callback never sees a deleted map pane.
+    if (finishingZoom) instance.once("zoomend", () => instance.remove());
+    else instance?.remove();
+    animatingMap = null;
     map = null;
     markers = null;
   }
@@ -213,6 +253,7 @@ export function useProjectMap({
     toggleExternalLayer,
     setExternalOpacity,
     retryExternalLayer,
+    runCamera,
     setup,
     destroy,
   };

@@ -1,0 +1,23 @@
+.cleavage-marker {
+  background: transparent;
+  border: 0;
+  pointer-events: auto;
+}
+.cleavage-symbol {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 26px;
+  color: #fff;
+  background: #315c8d;
+  border: 2px solid #fff;
+  border-radius: 13px;
+  box-shadow: 0 1px 4px #0005;
+  font: 600 11px/1 sans-serif;
+  white-space: nowrap;
+}
+.cleavage-marker:focus-visible .cleavage-symbol {
+  outline: 3px solid #f59e0b;
+  outline-offset: 2px;
+}

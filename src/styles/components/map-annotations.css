@@ -1,4 +1,3 @@
-
 .annotations-control {
   padding: 16px;
   font-size: 14px;
@@ -67,15 +66,28 @@
   outline-offset: 3px;
 }
 .annotation-list {
-  list-style: none;
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0 12px;
   padding: 0;
   margin: 12px 0 0;
 }
-.annotation-list li {
-  margin: 12px 0;
+.annotation-visibility-column {
+  width: 44px;
+}
+.annotation-list th {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.annotation-list td {
+  padding: 0;
+  vertical-align: top;
 }
 .annotation-card {
-  padding: 16px;
+  padding: 12px;
   border: 1px solid #b9cfea;
   border-radius: 16px;
   background: #f7faff;
@@ -96,38 +108,18 @@
   color: var(--muted);
   white-space: pre-wrap;
 }
-.annotation-kind {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #245fa8;
-  font-size: 12px;
-  font-weight: 600;
-}
-.annotation-kind i {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  background: #245fa8;
-  border-radius: 2px;
-}
-.annotation-kind .annotation-kind-LineString {
-  height: 4px;
-  transform: rotate(-30deg);
-}
-.annotation-kind .annotation-kind-Polygon {
-  background: #b2cceb;
-  border: 2px solid #245fa8;
-}
 .annotation-visibility {
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  margin: 8px 0 0;
+  justify-content: flex-start;
+  padding: 12px 2px;
+  margin: 0;
   font-size: 14px;
 }
 .annotation-visibility input {
+  flex: 0 0 20px;
   width: 20px;
   height: 20px;
   margin: 0;
@@ -152,6 +144,7 @@
 }
 .annotation-card-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   justify-content: space-between;
   margin-top: 12px;

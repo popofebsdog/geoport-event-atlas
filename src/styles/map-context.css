@@ -138,3 +138,24 @@
   padding: 8px;
   color: #175cd3;
 }
+#map .leaflet-zoom-anim .leaflet-zoom-animated {
+  transition-duration: var(--atlas-zoom-duration, 250ms);
+}
+/* Keep the Reader's short mobile map controls independent of category icons. */
+@media (max-width: 700px) {
+  .project-workspace.has-reader .map-north-control {
+    min-height: 44px;
+    font-size: 10px;
+    line-height: 12px;
+  }
+  .project-workspace.has-reader .map-north-control svg {
+    width: 16px;
+    height: 22px;
+  }
+  .project-workspace.has-reader .leaflet-control-scale {
+    position: absolute;
+    left: 60px;
+    bottom: 48px;
+    margin: 0;
+  }
+}

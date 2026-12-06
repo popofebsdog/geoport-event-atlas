@@ -183,7 +183,7 @@ function render() {
       const label = document.createElement("button");
       label.type = "button";
       label.className = "map-label-link";
-      label.textContent = `${GEOMETRY_LABELS[feature.geometry.type]} · ${feature.properties.name}`;
+      label.textContent = feature.properties.name;
       label.disabled = !!drawing.value;
       label.setAttribute("aria-label", `查看標註：${feature.properties.name}`);
       L.DomEvent.disableClickPropagation(label);
@@ -433,6 +433,8 @@ async function confirmAction() {
   }
 }
 function closed() {
+  // Native close events are queued; a newer annotation session may already be open.
+  if (dialog.value?.open || actionDialog.value?.open) return;
   modalOpen.value = false;
   pending.value = [];
   editingId.value = "";
@@ -510,82 +512,97 @@ onBeforeUnmount(() => {
         /></label>
       </div>
       <p v-if="!drawing" class="annotation-hint">
-        點線面是參考圖層，不屬於事件時間軸。KML 2 MB、KMZ 5 MB
+        KML 2 MB、KMZ 5 MB
         內；保留支援的名稱、說明與樣式，高程不保留。匯入後可逐筆編輯。
       </p>
-      <ul v-if="features.length" class="annotation-list">
-        <li v-for="feature in features" :key="feature.id">
-          <article
-            :data-feature-id="feature.id"
-            class="annotation-card"
-            :class="{ chosen: selectedFeatureId === feature.id }"
-            :aria-label="`標註資訊：${feature.name}`"
-            tabindex="-1"
-          >
-            <span class="annotation-kind"
-              ><i
-                :class="'annotation-kind-' + feature.geometry.type"
-                aria-hidden="true"
-              ></i
-              >地圖標註 · {{ GEOMETRY_LABELS[feature.geometry.type] }}</span
-            >
-            <label class="annotation-visibility">
-              <input
-                type="checkbox"
-                :checked="!hiddenIds.has(feature.id)"
-                :aria-label="`顯示標註：${feature.name}`"
-                @change="
-                  emit('visibility-change', {
-                    id: feature.id,
-                    visible: $event.target.checked,
-                  })
-                "
-              />
-              顯示標註
-            </label>
-            <h3>{{ feature.name }}</h3>
-            <small class="annotation-association">{{
-              feature.event_id ? `關聯紀錄：${eventName(feature)}` : "共同標註"
-            }}</small>
-            <small
-              v-if="
-                visible &&
-                !hiddenIds.has(feature.id) &&
-                !renderedIds.has(feature.id)
-              "
-              class="annotation-filter-hint"
-              >目前選取紀錄外</small
-            >
-            <p>{{ feature.description || "尚未填寫說明" }}</p>
-            <small class="annotation-coordinates">{{
-              coordinateSummary(feature)
-            }}</small>
-            <div class="annotation-card-actions">
-              <button
-                :aria-label="`定位標註：${feature.name}`"
-                @click="
-                  selectedFeatureId = feature.id;
-                  render();
-                  locate(feature);
-                "
+      <table
+        v-if="features.length"
+        class="annotation-list"
+        aria-label="標註管理清單"
+      >
+        <colgroup>
+          <col class="annotation-visibility-column" />
+          <col />
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col">顯示</th>
+            <th scope="col">標註</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="feature in features" :key="feature.id">
+            <td class="annotation-visibility-cell">
+              <label class="annotation-visibility">
+                <input
+                  type="checkbox"
+                  :checked="!hiddenIds.has(feature.id)"
+                  :aria-label="`顯示標註：${feature.name}`"
+                  @change="
+                    emit('visibility-change', {
+                      id: feature.id,
+                      visible: $event.target.checked,
+                    })
+                  "
+                />
+                <span class="sr-only">{{ feature.name }}</span>
+              </label>
+            </td>
+            <td>
+              <article
+                :data-feature-id="feature.id"
+                class="annotation-card"
+                :class="{ chosen: selectedFeatureId === feature.id }"
+                :aria-label="`標註資訊：${feature.name}`"
+                tabindex="-1"
               >
-                地圖定位</button
-              ><button
-                :aria-label="`編輯標註：${feature.name}`"
-                @click="openEditor([feature], feature.id)"
-              >
-                編輯</button
-              ><button
-                class="danger-text"
-                :aria-label="`刪除標註：${feature.name}`"
-                @click="askAction('delete', feature)"
-              >
-                刪除
-              </button>
-            </div>
-          </article>
-        </li>
-      </ul>
+                <h3>{{ feature.name }}</h3>
+                <small class="annotation-association">{{
+                  feature.event_id
+                    ? `關聯紀錄：${eventName(feature)}`
+                    : "共同標註"
+                }}</small>
+                <small
+                  v-if="
+                    visible &&
+                    !hiddenIds.has(feature.id) &&
+                    !renderedIds.has(feature.id)
+                  "
+                  class="annotation-filter-hint"
+                  >目前選取紀錄外</small
+                >
+                <p>{{ feature.description || "尚未填寫說明" }}</p>
+                <small class="annotation-coordinates">{{
+                  coordinateSummary(feature)
+                }}</small>
+                <div class="annotation-card-actions">
+                  <button
+                    :aria-label="`定位標註：${feature.name}`"
+                    @click="
+                      selectedFeatureId = feature.id;
+                      render();
+                      locate(feature);
+                    "
+                  >
+                    地圖定位</button
+                  ><button
+                    :aria-label="`編輯標註：${feature.name}`"
+                    @click="openEditor([feature], feature.id)"
+                  >
+                    編輯</button
+                  ><button
+                    class="danger-text"
+                    :aria-label="`刪除標註：${feature.name}`"
+                    @click="askAction('delete', feature)"
+                  >
+                    刪除
+                  </button>
+                </div>
+              </article>
+            </td>
+          </tr>
+        </tbody>
+      </table>
       <p v-else class="annotation-hint">尚無標註，選擇工具開始繪製。</p>
       <button
         v-if="features.length"
@@ -685,7 +702,7 @@ onBeforeUnmount(() => {
         <template v-else
           ><ul class="import-summary">
             <li v-for="(item, index) in pending" :key="index">
-              {{ GEOMETRY_LABELS[item.geometry.type] }} · {{ item.name }}
+              {{ item.name }}
             </li>
           </ul>
           <label

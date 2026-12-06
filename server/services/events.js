@@ -44,6 +44,7 @@ export async function createEvent(db, projectId, fields, photos) {
     ...fields,
     project_id: projectId,
     photos: (photos || []).map((photo) => photo.id),
+    photo_media: (photos || []).map(({ id, mime }) => ({ id, mime })),
     updated_at: now,
     created_at: now,
   };

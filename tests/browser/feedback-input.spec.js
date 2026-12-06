@@ -1,3 +1,4 @@
+import { readRecord, historyCard, selectRecordKind } from "./support/records";
 import { test, expect } from "@playwright/test";
 import { API_BASE, UI_ORIGIN } from "./support/api";
 const headers = {
@@ -42,22 +43,25 @@ test("date-only and undated investigation records save HTTP links and original a
       .fill("local-development-only-not-for-production");
     await form.getByRole("button", { name: "儲存並公開", exact: true }).click();
     await expect(form).not.toBeVisible();
-    await page.getByRole("tab", { name: "現地調查", exact: true }).click();
-    const card = page.getByRole("button", { name: /只有日期的現調.*查看紀錄/ });
+    await selectRecordKind(page, "現地調查");
+    const card = historyCard(page, "只有日期的現調");
     await expect(card).toContainText("2026/12/03");
     await expect(card.locator("time")).not.toContainText(":");
-    await card.click();
+    await readRecord(page, "只有日期的現調");
     const reader = page.getByRole("dialog", { name: "事件網頁閱讀區" });
     await expect(
       reader.getByRole("link", { name: "開啟原網站", exact: true }),
     ).toHaveAttribute("href", "http://140.113.21.54/GeoSlop/trafficlight.html");
     await expect(reader.locator("iframe")).toHaveCount(0);
     await reader
-      .getByRole("button", { name: "照片（1）", exact: true })
+      .getByRole("button", { name: "GIF動畫（1）", exact: true })
       .click();
-    await expect(reader.getByAltText("只有日期的現調・照片 1")).toBeVisible();
+    await expect(reader.getByAltText("只有日期的現調・GIF動畫 1")).toBeVisible();
     await reader
       .getByRole("button", { name: "關閉事件網頁", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "紀錄操作：只有日期的現調", exact: true })
       .click();
     await page
       .getByRole("button", { name: "編輯事件：只有日期的現調", exact: true })
@@ -72,7 +76,7 @@ test("date-only and undated investigation records save HTTP links and original a
     await form.getByRole("button", { name: "儲存修改", exact: true }).click();
     await expect(card).toContainText("無日期");
     await page.reload();
-    await page.getByRole("tab", { name: "現地調查", exact: true }).click();
+    await selectRecordKind(page, "現地調查");
     await expect(card).toContainText("無日期");
     const data = await request
       .get(`${API_BASE}/api/projects/${project.id}/events`)
@@ -92,6 +96,9 @@ test("date-only and undated investigation records save HTTP links and original a
     expect(gif.headers()["content-type"]).toBe("image/gif");
     expect(await gif.body()).toEqual(original);
   } finally {
-    await fetch(`${API_BASE}/api/projects/${project.id}`, { method:"DELETE", headers });
+    await fetch(`${API_BASE}/api/projects/${project.id}`, {
+      method: "DELETE",
+      headers,
+    });
   }
 });

@@ -1,0 +1,9 @@
+{
+  "source": "https://www.geologycloud.tw/api/v1/zh-tw/Discontinuity?bbox=121.3,24,121.5,24.2&t=.json",
+  "verified": "2026-12-04",
+  "note": "Two actual source points normalized to the shared API contract. Direct/Angle semantics and scale are not inferred.",
+  "features": [
+    { "type": "Feature", "id": "D303:121.304089795246,24.1776492684361:110:44", "geometry": { "type": "Point", "coordinates": [121.304089795246,24.1776492684361] }, "properties": { "code": "D303", "name": "劈理（葉理）位態", "direction": 110, "angle": 44 } },
+    { "type": "Feature", "id": "D303:121.318384910546,24.1627150525945:129:30", "geometry": { "type": "Point", "coordinates": [121.318384910546,24.1627150525945] }, "properties": { "code": "D303", "name": "劈理（葉理）位態", "direction": 129, "angle": 30 } }
+  ]
+}

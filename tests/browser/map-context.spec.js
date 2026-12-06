@@ -19,7 +19,7 @@ async function mapHarness(page) {
  const scope=effectScope();let controller;const picked=[];
  scope.run(()=>{controller=useProjectMap({selected,selectedId,visibleEvents:events,annotationDrawing,focusedEventId,showAllNames,onEvent:e=>{focusedEventId.value=e.id;picked.push(e.id)},onPick:()=>{},onFit:()=>{}})});
  controller.setup();controller.mapRef.value.setView([24.67,121.41],15);
- const app=createApp({setup:()=>()=>h(MapLayers,{modelValue:controller.baseMap.value,annotations:true,annotationsOpen:false,showAnnotations:true,count:2,eventCount:4,externalLayers:controller.externalLayers.value,showAllNames:showAllNames.value,followAnnotations:followAnnotations.value,terrainMode:terrainMode.value,features:[{id:'a',name:'範圍甲'},{id:'b',name:'路線乙'}],hiddenFeatureIds:hiddenFeatureIds.value,'onUpdate:showAllNames':v=>showAllNames.value=v,'onUpdate:followAnnotations':v=>followAnnotations.value=v,'onUpdate:terrainMode':v=>terrainMode.value=v,'onToggle-feature':({id,visible})=>{const next=new Set(hiddenFeatureIds.value);visible?next.delete(id):next.add(id);hiddenFeatureIds.value=next},onToggleExternal:(id,enabled)=>controller.toggleExternalLayer(id,enabled),onOpacityExternal:(id,opacity)=>controller.setExternalOpacity(id,opacity),onRetryExternal:id=>controller.retryExternalLayer(id)})});app.mount('#tools');
+ const app=createApp({setup:()=>()=>h('div',[h('label',[h('input',{type:'checkbox','aria-label':'顯示所有名稱',checked:showAllNames.value,onChange:event=>showAllNames.value=event.target.checked}),'顯示所有名稱']),h(MapLayers,{modelValue:controller.baseMap.value,annotations:true,annotationsOpen:false,showAnnotations:true,count:2,eventCount:4,externalLayers:controller.externalLayers.value,showAllNames:showAllNames.value,followAnnotations:followAnnotations.value,terrainMode:terrainMode.value,features:[{id:'a',name:'範圍甲'},{id:'b',name:'路線乙'}],hiddenFeatureIds:hiddenFeatureIds.value,'onUpdate:showAllNames':v=>showAllNames.value=v,'onUpdate:followAnnotations':v=>followAnnotations.value=v,'onUpdate:terrainMode':v=>terrainMode.value=v,'onToggle-feature':({id,visible})=>{const next=new Set(hiddenFeatureIds.value);visible?next.delete(id):next.add(id);hiddenFeatureIds.value=next},onToggleExternal:(id,enabled)=>controller.toggleExternalLayer(id,enabled),onOpacityExternal:(id,opacity)=>controller.setExternalOpacity(id,opacity),onRetryExternal:id=>controller.retryExternalLayer(id)})])});app.mount('#tools');
  window.harness={controller,events,focusedEventId,showAllNames,terrainMode,picked,nextTick,destroy(){app.unmount();controller.destroy();scope.stop();}};
  </script></body></html>`,
     }),
@@ -44,7 +44,6 @@ test("focused names, hover names, shared popup choices and explicit all names", 
   await expect
     .poll(() => page.evaluate(() => window.harness.picked))
     .toEqual([2]);
-  await page.getByRole("button", { name: "地圖圖層", exact: true }).click();
   await page
     .getByRole("checkbox", { name: "顯示所有名稱", exact: true })
     .check();
@@ -76,17 +75,22 @@ test("record shapes, north indicator, fractional zoom and destruction are real m
   const beforeScale = await page
     .locator(".leaflet-control-scale-line")
     .evaluate((node) => node.clientWidth);
-  const zoom = await page.evaluate(() => {
+  await page.evaluate(() => {
     const map = window.harness.controller.mapRef.value;
     map.zoomIn();
-    return map.getZoom();
   });
-  expect(zoom).toBe(15.25);
-  expect(
-    await page
-      .locator(".leaflet-control-scale-line")
-      .evaluate((node) => node.clientWidth),
-  ).not.toBe(beforeScale);
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.harness.controller.mapRef.value.getZoom()),
+    )
+    .toBe(15.25);
+  await expect
+    .poll(() =>
+      page
+        .locator(".leaflet-control-scale-line")
+        .evaluate((node) => node.clientWidth),
+    )
+    .not.toBe(beforeScale);
   await page.evaluate(() => {
     const h = window.harness;
     h.controller.mapRef.value.flyTo([24.68, 121.42], 15.5, { duration: 1 });
@@ -102,6 +106,7 @@ test("layer controls expose per-annotation visibility, independent views and act
   await page.setViewportSize({ width: 390, height: 844 });
   await mapHarness(page);
   await page.getByRole("button", { name: "地圖圖層", exact: true }).click();
+  await page.getByRole("tab", { name: "標註", exact: true }).click();
   await page
     .getByRole("checkbox", { name: "顯示標註：範圍甲", exact: true })
     .uncheck();
@@ -112,8 +117,9 @@ test("layer controls expose per-annotation visibility, independent views and act
     .getByRole("checkbox", { name: "地圖跟隨標註", exact: true })
     .check();
   await page.getByRole("button", { name: "地圖底圖", exact: true }).click();
-  await page.getByRole("radio", { name: "3D地形", exact: true }).check();
+  await page.getByRole("radio", { name: "3D地形", exact: true }).click();
   await page.getByRole("button", { name: "地圖圖層", exact: true }).click();
+  await page.getByRole("tab", { name: "地質資料", exact: true }).click();
   await expect(
     page.getByRole("checkbox", { name: "顯示地質圖圖層", exact: true }),
   ).toBeDisabled();
@@ -170,6 +176,7 @@ test("viewport legend ignores late replies, exposes empty/error/retry and stops 
   try {
     await mapHarness(page);
     await page.getByRole("button", { name: "地圖圖層", exact: true }).click();
+    await page.getByRole("tab", { name: "地質資料", exact: true }).click();
     await page
       .getByRole("checkbox", { name: "顯示地質圖圖層", exact: true })
       .check();

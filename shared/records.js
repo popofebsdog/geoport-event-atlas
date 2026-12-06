@@ -12,6 +12,9 @@ export const RECORD_KINDS = {
   research: "研判成果",
 };
 
+// All is a display filter, never a persisted record kind.
+export const RECORD_VIEWS = { all: "全部", ...RECORD_KINDS };
+
 export function recordKind(record) {
   return (
     record?.record_kind ?? (record?.category === "survey" ? "survey" : "event")

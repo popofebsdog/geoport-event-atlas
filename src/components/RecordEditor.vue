@@ -1,6 +1,7 @@
 <script setup>
+import { computed } from "vue";
 import { useWorkspace } from "../composables/workspaceContext";
-import { EVENT_TYPES, RECORD_KINDS } from "../../shared/records";
+import { RECORD_KINDS } from "../../shared/records";
 import Challenge from "./Challenge.vue";
 const {
   dialog,
@@ -17,7 +18,6 @@ const {
   time,
   recordKind,
   selectGifs,
-  category,
   title,
   crs,
   lat,
@@ -40,6 +40,13 @@ const {
   selectPhotos,
   photoSource,
 } = useWorkspace();
+const editorHeading = computed(() => {
+  if (formKind.value === "project")
+    return (editingId.value ? "編輯" : "建立") + "地區專案";
+  if (recordKind.value === "event")
+    return editingId.value ? "編輯事件" : "新增時間軸事件";
+  return (editingId.value ? "編輯" : "新增") + RECORD_KINDS[recordKind.value];
+});
 </script>
 
 <template>
@@ -51,15 +58,7 @@ const {
     <form @submit.prevent="save">
       <div class="dialog-heading">
         <div>
-          <h2>
-            {{
-              formKind === "project"
-                ? (editingId ? "編輯" : "建立") + "地區專案"
-                : editingId
-                  ? "編輯事件"
-                  : "新增時間軸事件"
-            }}
-          </h2>
+          <h2>{{ editorHeading }}</h2>
         </div>
         <button
           type="button"
@@ -106,19 +105,6 @@ const {
         <p class="hint">
           只有日期時請將時間留白；未記錄日期的調查或分析資料可兩欄皆留白。
         </p>
-        <div class="field-row event-metadata-row">
-          <label
-            >事件類型<select v-model="category">
-              <option
-                v-for="(label, key) in EVENT_TYPES"
-                :key="key"
-                :value="key"
-              >
-                {{ label }}
-              </option>
-            </select></label
-          >
-        </div>
         <label
           >事件名稱<input
             v-model="title"
@@ -126,9 +112,6 @@ const {
             maxlength="160"
             placeholder="這個時間，發生了什麼？"
         /></label>
-        <p v-if="category === 'rainfall'" class="hint">
-          雨量站可直接以站名建立事件，並填入該站座標；雨量數值與觀測時段可記在敘述中。
-        </p>
         <p class="coordinate-heading">事件座標</p>
         <p class="hint">
           預填所屬地點座標，可修改為實際位置；兩欄留白則沿用地點。

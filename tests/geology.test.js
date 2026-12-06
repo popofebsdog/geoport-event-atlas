@@ -11,6 +11,7 @@ const empty = await readFile(
   new URL("./fixtures/geology-legend-empty.html", import.meta.url),
   "utf8",
 );
+const wide = await readFile(new URL("./fixtures/geology-legend-wide.html", import.meta.url), "utf8");
 const bounds = () =>
   new URLSearchParams({
     west: "121.39",
@@ -57,6 +58,24 @@ test("empty official 50k coverage returns an empty legend rather than 250k subst
     (await geologyLegend(bounds(), async () => response(empty))).items,
     [],
   );
+});
+
+test("a real multi-sheet viewport treats caption text newlines as whitespace and only br as the unit/age boundary", async () => {
+  // Official 2026-12-04 bbox 121.0027313,23.9686856,121.6056061,24.3858766.
+  assert.ok(wide.includes("階地堆積層\n(6060)<br>"));
+  const result = await geologyLegend(new URLSearchParams({west:"121.0027313232422",south:"23.968685633423245",east:"121.60560607910156",north:"24.385876557299113"}), async () => response(wide));
+  assert.deepEqual(result.items[0], { name: "階地堆積層", code: "6060", age: "全新世", imageUrl: "https://geomap.gsmma.gov.tw/gwh/gsb97-1/legend_new/legend_cache/ALL%E5%9C%B0%E5%B1%A4/6060.png" });
+  assert.ok(result.items.some(item => item.code === "1857" && item.name === "白冷層下段"));
+  assert.ok(!result.items.some(item => item.code === "1490"));
+});
+
+test("multi-sheet legend deduplicates only equal name/code/age tuples and preserves different official ages", async () => {
+  const result = await geologyLegend(bounds(), async () => response(wide));
+  assert.equal(result.items.length, 49);
+  assert.deepEqual(result.items.filter(item => item.code === "6060").map(item => item.age), ["全新世", "更新世"]);
+  assert.deepEqual(result.items.filter(item => item.code === "1990").map(item => item.age), ["始新世", "始新世(?)", "漸新世至中新世"]);
+  assert.deepEqual(result.items.filter(item => item.code === "2110").map(item => item.name), ["眉溪砂岩", "眉溪沙岩"]);
+  assert.equal(new Set(result.items.map(item => JSON.stringify([item.name, item.code, item.age]))).size, 49);
 });
 
 test("rejects invalid/ambiguous bounds or extra source parameters before transport", async () => {

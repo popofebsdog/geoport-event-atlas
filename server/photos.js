@@ -73,11 +73,12 @@ export async function photoStatements(db, eventId, photos) {
   ];
 }
 export const eventSelect =
-  "SELECT events.*, (SELECT json_group_array(id) FROM photos WHERE event_id=events.id) AS photos FROM events";
+  "SELECT events.*, (SELECT json_group_array(id) FROM photos WHERE event_id=events.id) AS photos, (SELECT json_group_array(json_object('id',id,'mime',mime)) FROM photos WHERE event_id=events.id) AS photo_media FROM events";
 export const eventRow = (row) => ({
   ...row,
   record_kind: recordKind(row),
   date_precision: row.date_precision ?? "datetime",
   occurred_at: row.date_precision === "none" ? null : row.occurred_at,
   photos: JSON.parse(row.photos || "[]"),
+  photo_media: JSON.parse(row.photo_media || "[]"),
 });

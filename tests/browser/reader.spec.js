@@ -1,3 +1,4 @@
+import { readRecord } from "./support/records";
 import { API_BASE, UI_ORIGIN } from "./support/api";
 import { test, expect } from "@playwright/test";
 const headers = {
@@ -29,9 +30,7 @@ test("text-only coordinate events reveal their record details without opening an
     await page.route("**/tile.openstreetmap.org/**", (r) => r.abort());
     await page.route("**/services.arcgisonline.com/**", (r) => r.abort());
     await page.goto(`/#/projects/${project.id}`);
-    await page
-      .getByRole("button", { name: /只有文字與座標.*查看紀錄/ })
-      .click();
+    await readRecord(page, "只有文字與座標");
     const reader = page.getByRole("dialog", { name: "事件網頁閱讀區" });
     await expect(
       reader.getByText("這是需要直接閱讀的現地調查內容", { exact: true }),
@@ -88,24 +87,44 @@ test("photo and website use separate panes; web keeps height and can expand with
     await page.route("**/services.arcgisonline.com/**", (r) => r.abort());
     await page.goto("/");
     await page.getByRole("button", { name: /● 閱讀區版面測試/ }).click();
-    await page
-      .getByRole("button", { name: /照片加網站測試.*查看紀錄/ })
-      .click();
+    await readRecord(page, "照片加網站測試");
     await expect(
       page
         .frameLocator("iframe")
         .getByRole("heading", { name: "完整網頁內容" }),
     ).toBeVisible();
     await expect(page.getByAltText("照片加網站測試・照片 1")).toHaveCount(0);
-    expect((await page.locator("iframe").boundingBox()).height).toBeGreaterThan(
-      500,
-    );
-    const width = (await page.locator(".reader-dialog").boundingBox()).width;
-    expect(width).toBeCloseTo(1280 * 0.75, 0);
-    await page.getByRole("button", { name: "展開閱讀區" }).click();
+    const reader = page.locator(".reader-dialog"),
+      map = page.getByRole("region", { name: "專案地圖", exact: true }),
+      workspace = page.locator(".project-workspace");
     expect(
-      (await page.locator(".reader-dialog").boundingBox()).width,
-    ).toBeCloseTo(1280, 0);
+      (await page.locator("iframe").boundingBox()).height,
+    ).toBeGreaterThanOrEqual(200);
+    expect(
+      Math.abs(
+        (await reader.boundingBox()).width - (await map.boundingBox()).width,
+      ),
+    ).toBeLessThan(2);
+    await expect(map).toBeVisible();
+    await page.getByRole("button", { name: "展開閱讀區" }).click();
+    const availableWidth = await workspace.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return (
+        element.clientWidth -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight)
+      );
+    });
+    expect((await reader.boundingBox()).width).toBeCloseTo(availableWidth, 0);
+    await expect(map).not.toBeVisible();
+    expect(loads).toBe(1);
+    await page.getByRole("button", { name: "縮回閱讀區" }).click();
+    await expect(map).toBeVisible();
+    expect(
+      Math.abs(
+        (await reader.boundingBox()).width - (await map.boundingBox()).width,
+      ),
+    ).toBeLessThan(2);
     expect(loads).toBe(1);
     await page.getByRole("button", { name: "照片（1）", exact: true }).click();
     await expect(page.getByAltText("照片加網站測試・照片 1")).toBeVisible();
@@ -117,9 +136,20 @@ test("photo and website use separate panes; web keeps height and can expand with
         .getByRole("heading", { name: "完整網頁內容" }),
     ).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
-    expect((await page.locator("iframe").boundingBox()).height).toBeGreaterThan(
-      400,
+    await expect(map).toBeVisible();
+    await expect(reader).toBeVisible();
+    expect((await reader.boundingBox()).y).toBeGreaterThanOrEqual(
+      (await map.boundingBox()).y + (await map.boundingBox()).height,
     );
+    expect(
+      (await page.locator("iframe").boundingBox()).height,
+    ).toBeGreaterThanOrEqual(200);
+    const mobileHeight = (await reader.boundingBox()).height,
+      beforeExpandLoads = loads;
+    await page.getByRole("button", { name: "展開閱讀區" }).click();
+    await expect(map).not.toBeVisible();
+    expect((await reader.boundingBox()).height).toBeGreaterThan(mobileHeight);
+    expect(loads).toBe(beforeExpandLoads);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

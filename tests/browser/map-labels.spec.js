@@ -4,7 +4,7 @@ const headers = {
   Origin: UI_ORIGIN,
   Authorization: "Bearer local-development-only-not-for-production",
 };
-test("both map levels show names without hover and shared event positions expose every record", async ({
+test("project names are explicit while event names are opt-in and shared positions expose every record", async ({
   page,
   request,
 }) => {
@@ -48,6 +48,12 @@ test("both map levels show names without hover and shared event positions expose
     await page
       .getByRole("button", { name: "開啟專案：名稱標註 A", exact: true })
       .click();
+    await expect(
+      page.getByRole("button", { name: "閱讀事件：共同位置甲", exact: true }),
+    ).toHaveCount(0);
+    await page
+      .getByRole("checkbox", { name: "顯示所有名稱", exact: true })
+      .check();
     for (const title of ["共同位置甲", "共同位置乙", "獨立位置丙"])
       await expect(
         page.getByRole("button", { name: `閱讀事件：${title}`, exact: true }),

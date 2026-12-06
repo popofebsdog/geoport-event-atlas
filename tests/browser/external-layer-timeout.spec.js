@@ -58,6 +58,7 @@ async function fixture(page, request, name) {
 async function enableGeology(page, project, pending) {
   await page.goto(`/#/projects/${project.id}`);
   await page.getByRole("button", { name: "地圖圖層", exact: true }).click();
+  await page.getByRole("tab", { name: "地質資料", exact: true }).click();
   const toggle = page.getByRole("checkbox", {
     name: "顯示地質圖圖層",
     exact: true,

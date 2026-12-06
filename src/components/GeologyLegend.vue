@@ -13,7 +13,7 @@ defineProps({ state: { type: Object, required: true } });
       目前視窗沒有官方五萬分之一地層圖例
     </p>
     <ul v-if="state.items.length">
-      <li v-for="item in state.items" :key="item.code">
+      <li v-for="item in state.items" :key="JSON.stringify([item.name, item.code, item.age])">
         <img
           :src="item.imageUrl"
           alt=""

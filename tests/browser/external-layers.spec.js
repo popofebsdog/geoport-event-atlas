@@ -74,6 +74,7 @@ test("basemaps are exclusive while geology and annotations are independent overl
     await expect(
       page.getByRole("group", { name: "資料圖層", exact: true }),
     ).toBeVisible();
+    await page.getByRole("tab", { name: "地質資料", exact: true }).click();
     const geology = page.getByRole("checkbox", {
       name: "顯示地質圖圖層",
       exact: true,
@@ -93,7 +94,11 @@ test("basemaps are exclusive while geology and annotations are independent overl
     );
     expect(parameters.get("layers")).toBe("WMS/50K_Geomap_strata");
     expect(parameters.get("srs")).toBe("EPSG:4326");
-    await expect(page.getByText("1:50,000", { exact: true })).toBeVisible();
+    await expect(
+      page
+        .locator('.external-layer-row[data-layer-id="geology"]')
+        .getByText("1:50,000", { exact: true }),
+    ).toBeVisible();
     await expect(
       page.getByRole("link", { name: "地質圖來源", exact: true }),
     ).toHaveAttribute("href", /geomap\.gsmma\.gov\.tw/);
@@ -104,28 +109,32 @@ test("basemaps are exclusive while geology and annotations are independent overl
     ).not.toBeChecked();
     await page.getByRole("button", { name: "地圖圖層", exact: true }).click();
     await expect(geology).toBeChecked();
+    await page.getByRole("tab", { name: "標註", exact: true }).click();
     await page.getByRole("checkbox", { name: "顯示標註圖層" }).check();
     await expect(page.locator(".annotation-marker")).toHaveCount(1);
-    await page
-      .getByRole("slider", { name: "地質圖不透明度", exact: true })
-      .evaluate((element) => {
-        element.value = "40";
-        element.dispatchEvent(new Event("input", { bubbles: true }));
-      });
+    await page.getByRole("tab", { name: "地質資料", exact: true }).click();
+    await expect(
+      page.locator(".layer-popover").getByRole("slider"),
+    ).toHaveCount(0);
     await expect
       .poll(() =>
         page
           .locator(".leaflet-external-data-pane .leaflet-layer")
           .evaluate((element) => getComputedStyle(element).opacity),
       )
-      .toBe("0.4");
+      .toBe("0.65");
     await geology.uncheck();
     await expect(
       page.locator(".leaflet-external-data-pane .leaflet-tile"),
     ).toHaveCount(0);
     fail = true;
     await geology.check();
-    await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+    // Four continuous quarter steps request a new tile zoom level.
+    for (let step = 0; step < 4; step++) {
+      await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      await expect(page.locator("#map .leaflet-zoom-anim")).toHaveCount(0);
+    }
     await page.getByRole("button", { name: "地圖圖層", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("地質圖");
     await expect(

@@ -4,14 +4,24 @@ import { formatEventTime } from "../lib/timeline";
 const props = defineProps({
   events: Array,
   currentId: String,
-  overview: Boolean,
   reader: Boolean,
+  recordKind: { type: String, default: "event" },
+  hasInvestigations: Boolean,
+  hasEvents: { type: Boolean, default: true },
 });
-const emit = defineEmits(["select", "overview", "read"]);
+const emit = defineEmits(["select", "read", "investigate"]);
+const investigation = computed(() => ["survey", "simulation", "research"].includes(props.recordKind));
 const index = computed(() =>
   props.events.findIndex((event) => event.id === props.currentId),
 );
 const current = computed(() => props.events[index.value]);
+function start() {
+  if (investigation.value) {
+    emit("investigate");
+    return;
+  }
+  emit("read");
+}
 function step(direction) {
   const next = index.value < 0 ? 0 : index.value + direction;
   if (next >= 0 && next < props.events.length)
@@ -26,7 +36,7 @@ function step(direction) {
     :aria-label="reader ? '閱讀時間導覽' : '事件時間導覽'"
   >
     <div class="event-tour-heading">
-      <strong v-if="!reader">時間導覽</strong
+      <strong v-if="!reader">{{ investigation ? "調查歷程" : "事件歷程" }}</strong
       ><span v-if="current" role="status"
         >第 {{ index + 1 }} / {{ events.length }} 筆</span
       ><span v-else>共 {{ events.length }} 筆 · 由舊到新</span>
@@ -44,32 +54,34 @@ function step(direction) {
       <p v-else>依時間順序，逐筆查看事件位置與內容。</p>
     </div>
     <div class="event-tour-actions">
-      <button aria-label="上一筆事件" :disabled="index <= 0" @click="step(-1)">
+      <button v-if="reader" aria-label="上一筆事件" :disabled="index <= 0" @click="step(-1)">
         上一筆
       </button>
       <button
+        v-if="reader"
         class="primary"
-        :aria-label="index < 0 ? '開始時間導覽' : '下一筆事件'"
+        :aria-label="index < 0 ? '事件歷程' : '下一筆事件'"
         :disabled="index === events.length - 1"
         @click="step(1)"
       >
-        {{ index < 0 ? "開始導覽" : "下一筆" }}
+        {{ index < 0 ? "事件歷程" : "下一筆" }}
       </button>
       <button
-        aria-label="鳥瞰事件"
-        :aria-pressed="overview"
-        title="顯示目前時間軸上的全部事件位置"
-        @click="emit('overview')"
+        v-else
+        class="primary"
+        :aria-label="investigation ? '調查歷程' : '事件歷程'"
+        :disabled="investigation ? !events.length : !hasEvents"
+        @click="start"
       >
-        鳥瞰事件
+        {{ investigation ? "調查歷程" : "事件歷程" }}
       </button>
       <button
-        v-if="!reader"
-        aria-label="閱讀目前事件"
-        :disabled="!current"
-        @click="emit('read', current)"
+        v-if="!reader && !investigation"
+        aria-label="調查歷程"
+        :disabled="!hasInvestigations"
+        @click="emit('investigate')"
       >
-        閱讀內容
+        調查歷程
       </button>
     </div>
   </section>

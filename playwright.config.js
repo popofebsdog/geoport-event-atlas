@@ -6,8 +6,15 @@ process.env.ATLAS_TEST_API_URL = api;
 process.env.ATLAS_TEST_ORIGIN = origin;
 export default defineConfig({
   testDir: "./tests/browser",
+  outputDir: `.local/e2e-${node ? "node" : "worker"}`,
   workers: 1,
-  use: { baseURL: origin, viewport: { width: 1280, height: 900 } },
+  use: {
+    baseURL: origin,
+    viewport: { width: 1280, height: 900 },
+    launchOptions: {
+      args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    },
+  },
   webServer: [
     node
       ? {
@@ -33,7 +40,7 @@ export default defineConfig({
       command: `npm run dev:frontend -- --port ${node ? 5175 : 5174} --strictPort`,
       url: origin,
       reuseExistingServer: !process.env.CI,
-      env: { ...process.env, VITE_API_URL: api },
+      env: { ...process.env, VITE_API_URL: api, ATLAS_E2E: "true" },
     },
   ],
 });

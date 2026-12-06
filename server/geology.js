@@ -55,20 +55,18 @@ function parseLegend(html) {
     if (cells.length !== 2) throw new GeologyError("地質圖例欄位格式異常。");
     const caption = cells[1];
     // Keep the official line break as a boundary between unit and geological age.
-    const parts = [];
+    const parts = [""];
     function text(node) {
       for (const child of Array.from(node.childNodes)) {
-        if (child.nodeType === 3) parts.push(child.nodeValue);
+        if (child.nodeType === 3) parts[parts.length - 1] += child.nodeValue;
         else if (child.nodeType === 1) {
-          if (child.tagName.toLowerCase() === "br") parts.push("\n");
+          if (child.tagName.toLowerCase() === "br") parts.push("");
           else text(child);
         }
       }
     }
     text(caption);
     const [unit, ...ages] = parts
-        .join("")
-        .split("\n")
         .map(clean)
         .filter(Boolean),
       match = clean(unit).match(/^(.+?)\s*\(([A-Za-z0-9_-]{1,24})\)$/);
@@ -78,9 +76,10 @@ function parseLegend(html) {
       age = clean(ages.join(" "));
     if (name.length > 160 || age.length > 200)
       throw new GeologyError("地質圖例欄位過長。");
-    if (!seen.has(code)) {
+    const key = JSON.stringify([name, code, age]);
+    if (!seen.has(key)) {
       items.push({ name, code, age, imageUrl: SWATCH + code + ".png" });
-      seen.add(code);
+      seen.add(key);
     }
     if (items.length > 256) throw new GeologyError("地質圖例筆數超過上限。");
   }

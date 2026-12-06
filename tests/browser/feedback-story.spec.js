@@ -1,3 +1,4 @@
+import { readRecord, selectRecordKind } from "./support/records";
 import { test, expect } from "@playwright/test";
 import { API_BASE, UI_ORIGIN } from "./support/api";
 const headers = {
@@ -46,9 +47,10 @@ test("project photos compare in a common canvas with a reveal slider and reversi
   const { project } = await seed(request);
   try {
     await setup(page, project);
-    await page.getByRole("button", { name: /圖資紀錄 1.*查看紀錄/ }).click();
+    await readRecord(page, "圖資紀錄 1");
     const reader = page.getByRole("dialog", { name: "事件網頁閱讀區" });
-    await reader.getByRole("button", { name: "影像比較", exact: true }).click();
+    await reader.screenshot({ path: ".local/comparison-before.png" });
+    await reader.getByRole("button", { name: "照片比較", exact: true }).click();
     const compare = reader.getByRole("region", {
       name: "影像滑桿比較",
       exact: true,
@@ -77,6 +79,7 @@ test("project photos compare in a common canvas with a reveal slider and reversi
     await expect(divider).toHaveValue("100");
     await divider.press("Home");
     await expect(divider).toHaveValue("0");
+    await compare.getByText("手動對齊右圖", { exact: true }).click();
     await compare.getByLabel("右圖縮放", { exact: true }).fill("1.5");
     await compare.getByLabel("右圖水平位移（%）", { exact: true }).fill("10");
     await expect
@@ -127,8 +130,9 @@ test("scroll guide focuses visible records only while explicitly enabled and can
       .locator(`[data-event-id="${events[0].id}"]`)
       .scrollIntoViewIfNeeded();
     await expect(card).toHaveClass(/chosen/);
+    await readRecord(page, "圖資紀錄 4");
     await page
-      .getByRole("region", { name: "事件時間導覽", exact: true })
+      .getByRole("dialog", { name: "事件網頁閱讀區", exact: true })
       .getByRole("button", { name: "上一筆事件", exact: true })
       .click();
     await expect(
@@ -139,5 +143,40 @@ test("scroll guide focuses visible records only while explicitly enabled and can
       method: "DELETE",
       headers,
     });
+  }
+});
+
+test("mobile scroll guide keeps the list under user control and resets when changing record views", async ({
+  page,
+  request,
+}) => {
+  const { project, events } = await seed(request, 5);
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await setup(page, project);
+    const timelineTab = page.getByRole("button", {
+      name: "時間軸",
+      exact: true,
+    });
+    await timelineTab.click();
+    const toggle = page.getByRole("button", { name: "捲動導覽", exact: true });
+    await toggle.click();
+    const card = page.locator(`[data-event-id="${events[3].id}"] .event-card`);
+    await card.scrollIntoViewIfNeeded();
+    await expect(card).toHaveClass(/chosen/);
+    await expect(timelineTab).toHaveAttribute("aria-pressed", "true");
+    const panel = page.locator(".timeline-panel"),
+      top = await panel.evaluate((el) => el.scrollTop);
+    await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBe(top);
+    await selectRecordKind(page, "現地調查");
+    await selectRecordKind(page, "事件時間軸");
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator(".event-card.chosen")).toHaveCount(0);
+    const saved = await request
+      .get(`${API_BASE}/api/projects/${project.id}/events`)
+      .then((r) => r.json());
+    expect(saved.items).toHaveLength(5);
+  } finally {
+    await request.delete(`${API_BASE}/api/projects/${project.id}`, { headers });
   }
 });

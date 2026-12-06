@@ -3,6 +3,7 @@ import * as projects from "../controllers/projects.js";
 import * as events from "../controllers/events.js";
 import * as features from "../controllers/features.js";
 import * as media from "../controllers/media.js";
+import * as geology from "../controllers/geology.js";
 function route(method, path, handler) {
   const paramNames = [];
   const expression = path.replace(/:([A-Za-z]+)/g, (_, name) => {
@@ -21,6 +22,7 @@ export const apiRoutes = [
   route("GET", "/health", system.health),
   route("POST", "/admin/verify", system.verify),
   route("GET", "/geology/legend", system.legend),
+  route("GET", "/geology/cleavage", geology.cleavage),
   route("GET", "/projects", projects.list),
   route("POST", "/projects", projects.create),
   route("PUT", "/projects/:id", projects.update),

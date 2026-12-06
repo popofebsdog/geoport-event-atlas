@@ -4,9 +4,27 @@
     gap: 8px;
     margin: 0 16px 12px;
   }
+  .history-navigation {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 16px 12px;
+  }
+  .history-navigation .record-kind-tabs {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    min-height: 44px;
+  }
+  .history-exit {
+    flex-shrink: 0;
+    min-height: 44px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
   .record-kind-tabs button {
     border: 1px solid var(--line);
-    background: white;
+    background: var(--surface);
     color: var(--muted);
     gap: 12px;
   }
@@ -22,10 +40,21 @@
     min-width: 24px;
     font-size: 12px;
     border-radius: 8px;
-    background: #e8ecf1;
+    background: var(--surface-soft, #e8ecf1);
   }
   .project-workspace {
     height: calc(100dvh - 216px);
+  }
+  .project-management-options {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-top: 4px;
+  }
+  .project-management-options button {
+    flex: 1;
+    min-height: 44px;
   }
   .timeline-order {
     background: var(--record-color, var(--event));
@@ -64,17 +93,31 @@
     height: 100%;
   }
   @media (max-width: 700px) {
+    .history-navigation {
+      margin: 0 12px 8px;
+    }
+    .history-session-nav .record-kind-tabs button {
+      gap: 4px;
+      font-size: 12px;
+      padding: 8px 4px;
+    }
+    .history-session-nav .record-kind-icon {
+      width: 16px;
+      height: 16px;
+      flex-basis: 16px;
+    }
     .record-kind-tabs {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      display: flex;
+      overflow-x: auto;
       gap: 4px;
       margin: 0 12px 8px;
     }
     .record-kind-tabs button {
+      flex-shrink: 0;
       padding: 8px 4px;
       font-size: 14px;
       line-height: 20px;
-      white-space: normal;
+      white-space: nowrap;
     }
     .record-kind-tabs button span {
       display: none;
@@ -83,27 +126,48 @@
       height: calc(100dvh - 256px);
       min-height: 400px;
     }
-    .project-workspace.has-reader {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: minmax(180px, 36%) minmax(280px, 1fr);
-      height: calc(100dvh - 256px);
-      min-height: 500px;
-      gap: 8px;
-    }
-    .project-workspace.has-reader.reader-expanded {
-      grid-template-rows: minmax(0, 1fr);
-    }
-    .project-workspace.has-reader.reader-expanded .reader-dialog {
-      grid-row: 1;
-    }
-    .project-workspace.has-reader .reader-dialog {
-      grid-row: 2;
-    }
     .reader-dialog .reader {
       gap: 8px;
     }
     .reader-event-info {
       max-height: 96px;
     }
+  }
+}
+
+/* Match the existing unlayered responsive workspace rules. */
+.project-workspace.has-reader {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.project-workspace.has-reader.reader-expanded {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 700px) {
+  .project-workspace.has-reader {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(260px, 36%) minmax(280px, 1fr);
+    height: calc(100dvh - 256px);
+    min-height: 500px;
+    gap: 8px;
+  }
+  .project-workspace.has-reader .timeline-panel {
+    display: none;
+  }
+  .project-workspace.has-reader .map-panel {
+    display: flex;
+    height: 100%;
+  }
+  .project-workspace.has-reader .reader-dialog {
+    grid-row: 2;
+  }
+  .project-workspace.has-reader.reader-expanded {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .project-workspace.has-reader.reader-expanded .map-panel {
+    display: none;
+  }
+  .project-workspace.has-reader.reader-expanded .reader-dialog {
+    grid-row: 1;
   }
 }

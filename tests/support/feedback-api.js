@@ -71,6 +71,7 @@ export async function feedbackApiContract(
     assert.equal(undated.occurred_at, null);
     assert.equal(undated.record_kind, "simulation");
     assert.equal(undated.date_precision, "none");
+    assert.deepEqual(undated.photo_media, [{ id: undated.photos[0], mime: "image/gif" }]);
     const dated = await request(
       path + "/events",
       "POST",
@@ -229,6 +230,7 @@ export async function feedbackApiContract(
     const items = (await request(path + "/events")).items;
     assert.equal(items.at(-1).id, undated.id);
     assert.equal(items.at(-1).occurred_at, null);
+    assert.deepEqual(items.at(-1).photo_media, undated.photo_media);
     assert.deepEqual((await request(path + "/features")).items[0], renamed);
     await request(`/api/events/${undated.id}`, "DELETE");
     assert.equal((await request(path + "/features")).items[0].event_id, null);

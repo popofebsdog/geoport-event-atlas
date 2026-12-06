@@ -1,3 +1,4 @@
+import { readRecord, historyCard, selectRecordKind } from "./support/records";
 import { test, expect } from "@playwright/test";
 import { API_BASE, UI_ORIGIN } from "./support/api";
 const headers = {
@@ -32,7 +33,7 @@ async function offlineTiles(page) {
   await page.route("**/tile.openstreetmap.org/**", (r) => r.abort());
   await page.route("**/services.arcgisonline.com/**", (r) => r.abort());
 }
-test("four themed views separate investigation and analysis from the event chronology", async ({
+test("flat record filters keep investigations separate from the event chronology", async ({
   page,
   request,
 }) => {
@@ -40,13 +41,15 @@ test("four themed views separate investigation and analysis from the event chron
   try {
     await offlineTiles(page);
     await page.goto(`/#/projects/${project.id}`);
-    for (const name of ["事件時間軸", "現地調查", "模擬與分析", "研判成果"])
-      await expect(page.getByRole("tab", { name, exact: true })).toBeVisible();
-    await page.getByRole("tab", { name: "現地調查", exact: true }).click();
+    const main = page.getByRole("tablist", { name: "資料分類", exact: true });
+    for (const name of ["全部", "事件時間軸", "現地調查", "模擬與分析", "研判成果"])
+      await expect(main.getByRole("tab", { name, exact: true })).toBeVisible();
+    await expect(main.getByRole("tab")).toHaveCount(5);
+    await selectRecordKind(page, "現地調查");
     await expect(page.locator(".event-card")).toHaveCount(0);
-    await page.getByRole("tab", { name: "事件時間軸", exact: true }).click();
+    await selectRecordKind(page, "事件時間軸");
     await expect(
-      page.getByRole("button", { name: /保留地圖的事件.*查看紀錄/ }),
+      historyCard(page, "保留地圖的事件"),
     ).toBeVisible();
   } finally {
     await request.delete(`${API_BASE}/api/projects/${project.id}`, { headers });
@@ -60,9 +63,7 @@ test("reading keeps an interactive half-width map and restores the list, includi
   try {
     await offlineTiles(page);
     await page.goto(`/#/projects/${project.id}`);
-    await page
-      .getByRole("button", { name: /保留地圖的事件.*查看紀錄/ })
-      .click();
+    await readRecord(page, "保留地圖的事件");
     const reader = page.getByRole("dialog", { name: "事件網頁閱讀區" }),
       map = page.locator("#map");
     await expect(reader).toBeVisible();
@@ -70,6 +71,13 @@ test("reading keeps an interactive half-width map and restores the list, includi
       mb = await map.boundingBox();
     expect(Math.abs(rb.width - mb.width)).toBeLessThan(80);
     expect(mb.x + mb.width).toBeLessThanOrEqual(rb.x + 2);
+    await page.setViewportSize({ width: 900, height: 900 });
+    const tabletMap = await map.boundingBox(), tabletReader = await reader.boundingBox();
+    expect(Math.abs(tabletMap.width - tabletReader.width)).toBeLessThan(4);
+    await page.getByRole("button", { name: "展開閱讀區", exact: true }).click();
+    await expect(map).not.toBeVisible();
+    await page.getByRole("button", { name: "縮回閱讀區", exact: true }).click();
+    await page.setViewportSize({ width: 1280, height: 900 });
     await page.getByRole("button", { name: "Zoom in", exact: true }).click();
     await page.getByRole("button", { name: "展開閱讀區", exact: true }).click();
     await expect(reader).toHaveClass(/reader-wide/);
@@ -83,12 +91,14 @@ test("reading keeps an interactive half-width map and restores the list, includi
       mobileReader.y + 2,
     );
     expect(mobileMap.height).toBeGreaterThanOrEqual(160);
+    expect(mobileReader.y + mobileReader.height).toBeLessThanOrEqual(845);
+    expect(mobileReader.height).toBeGreaterThanOrEqual(280);
     await page
       .getByRole("button", { name: "關閉事件網頁", exact: true })
       .click();
     await page.getByRole("button", { name: "時間軸", exact: true }).click();
     await expect(
-      page.getByRole("button", { name: /保留地圖的事件.*查看紀錄/ }),
+      historyCard(page, "保留地圖的事件"),
     ).toBeVisible();
   } finally {
     await request.delete(`${API_BASE}/api/projects/${project.id}`, { headers });

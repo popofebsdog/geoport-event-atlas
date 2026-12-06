@@ -1,4 +1,5 @@
-import {fillRecordDate} from "./support/forms";
+import { readRecord, historyCard } from "./support/records";
+import { fillRecordDate } from "./support/forms";
 import { API_BASE, UI_ORIGIN } from "./support/api";
 import { test, expect } from "@playwright/test";
 const headers = {
@@ -40,23 +41,20 @@ test("regions stay projects; station observations are coordinate-bearing events 
     await page
       .getByLabel("事件名稱", { exact: true })
       .fill("有座標的雨量站事件");
-    await page
-      .locator("dialog[open]")
-      .getByLabel("事件類型")
-      .selectOption("rainfall");
+    await expect(
+      page.locator("dialog[open]").getByLabel("事件類型"),
+    ).toHaveCount(0);
     await page.getByLabel("資料來源（選填）").fill("自建站現地調查");
     await page
       .getByLabel("介紹網頁／圖片／雲端檔案網址（選填）")
       .fill("https://den.ncdr.nat.gov.tw/");
     await page.getByRole("button", { name: "儲存並公開", exact: true }).click();
-    const card = page.getByRole("button", {
-      name: /有座標的雨量站事件.*查看紀錄/,
-    });
+    const card = historyCard(page, "有座標的雨量站事件");
     await expect(card).toContainText("24.91000, 121.44000");
     await expect(
       page.locator('.leaflet-marker-icon[title="事件：有座標的雨量站事件"]'),
     ).toBeVisible();
-    await card.click();
+    await readRecord(page, "有座標的雨量站事件");
     await page.locator(".reader-event-info summary").click();
     await expect(
       page.getByText("資料來源：自建站現地調查", { exact: true }),
@@ -71,8 +69,8 @@ test("regions stay projects; station observations are coordinate-bearing events 
     await page.getByText("篩選紀錄", { exact: true }).click();
     await page
       .locator(".timeline-filters")
-      .getByLabel("事件類型")
-      .selectOption("survey");
+      .getByLabel("起日")
+      .fill("2026-11-21");
     await expect(card).toHaveCount(0);
     await expect(
       page.locator('.leaflet-marker-icon[title="事件：有座標的雨量站事件"]'),

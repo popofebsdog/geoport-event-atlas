@@ -1,3 +1,4 @@
+import { readRecord } from "./support/records";
 import { API_BASE, UI_ORIGIN } from "./support/api";
 import { test, expect } from "@playwright/test";
 const headers = {
@@ -24,7 +25,8 @@ async function fixture(request, inherit = false, longTitles = false) {
         data: {
           title: longTitles ? `${title}：現地觀測與處置紀錄（示範）` : title,
           description: `${title}的事件內容`,
-          occurred_at: `2026-11-19T${time}:00Z`,
+          occurred_at: `2026-11-${title === "處置完成" ? "20" : "19"}T${time}:00Z`,
+          record_kind: "event",
           category,
           ...(position ? { lat: position[0], lng: position[1] } : {}),
         },
@@ -56,13 +58,13 @@ async function centered(page, title) {
     })
     .toBeLessThan(4);
 }
-test("manual chronological tour links map focus, timeline cards, overview and reader navigation", async ({
+test("manual chronological tour links map focus, passive history, map extent and reader navigation", async ({
   page,
   request,
 }) => {
   const { project, events } = await fixture(request),
     errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("pageerror", (error) => errors.push(error.message));
   try {
     await open(page, project);
     await expect(page.locator(".timeline .event-card h3")).toHaveText([
@@ -70,13 +72,11 @@ test("manual chronological tour links map focus, timeline cards, overview and re
       "2現地複查",
       "3處置完成",
     ]);
-    const guide = page.getByRole("region", {
-      name: "事件時間導覽",
+    const reader = await readRecord(page, "起始觀測");
+    const guide = reader.getByRole("region", {
+      name: "閱讀時間導覽",
       exact: true,
     });
-    await guide
-      .getByRole("button", { name: "開始時間導覽", exact: true })
-      .click();
     await expect(guide.getByText("第 1 / 3 筆", { exact: true })).toBeVisible();
     await expect(
       guide.getByRole("button", { name: "上一筆事件", exact: true }),
@@ -90,15 +90,31 @@ test("manual chronological tour links map focus, timeline cards, overview and re
       .click();
     await expect(guide.getByText("第 2 / 3 筆", { exact: true })).toBeVisible();
     await centered(page, "現地複查");
-    await guide.getByRole("button", { name: "鳥瞰事件", exact: true }).click();
+    await page
+      .getByRole("button", { name: "關閉事件網頁", exact: true })
+      .click();
+    await page.getByRole("button", { name: "專案範圍", exact: true }).click();
+    await expect(reader).not.toBeVisible();
+    const mapGuide = page.getByRole("region", {
+      name: "事件時間導覽",
+      exact: true,
+    });
     await expect(
-      guide.getByRole("button", { name: "鳥瞰事件", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
-    await expect(guide.getByText("第 2 / 3 筆", { exact: true })).toBeVisible();
+      page.getByRole("button", { name: "鳥瞰事件", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      mapGuide.getByText("第 2 / 3 筆", { exact: true }),
+    ).toBeVisible();
     for (const title of Object.keys(events))
       await expect(
         page.locator(`.leaflet-marker-icon[title="事件：${title}"]`),
       ).toBeInViewport();
+    await mapGuide
+      .getByRole("button", { name: "事件歷程", exact: true })
+      .click();
+    await expect(
+      reader.getByRole("heading", { name: "現地複查", exact: true }),
+    ).toBeVisible();
     await guide
       .getByRole("button", { name: "下一筆事件", exact: true })
       .click();
@@ -109,90 +125,93 @@ test("manual chronological tour links map focus, timeline cards, overview and re
     await guide
       .getByRole("button", { name: "上一筆事件", exact: true })
       .click();
-    await guide
-      .getByRole("button", { name: "閱讀目前事件", exact: true })
-      .click();
-    const reader = page.getByRole("dialog", { name: "事件網頁閱讀區" }),
-      readerGuide = reader.getByRole("region", {
-        name: "閱讀時間導覽",
-        exact: true,
-      });
     await expect(
       reader.getByRole("heading", { name: "現地複查", exact: true }),
     ).toBeVisible();
-    await readerGuide
+    await guide
       .getByRole("button", { name: "下一筆事件", exact: true })
       .click();
     await expect(
       reader.getByRole("heading", { name: "處置完成", exact: true }),
     ).toBeVisible();
-    await readerGuide
-      .getByRole("button", { name: "鳥瞰事件", exact: true })
+    await page
+      .getByRole("button", { name: "關閉事件網頁", exact: true })
       .click();
+    await page.getByRole("button", { name: "專案範圍", exact: true }).click();
     await expect(reader).not.toBeVisible();
     await expect(page.locator("#map")).toBeVisible();
     expect(errors).toEqual([]);
   } finally {
-    await fetch(`${API_BASE}/api/projects/${project.id}`, {
-      method: "DELETE",
-      headers,
-    });
+    await request.delete(`${API_BASE}/api/projects/${project.id}`, { headers });
   }
 });
-test("tour keeps shared-coordinate events separate in time and respects filters without inventing locations", async ({
+
+test("tour keeps shared-coordinate events separate in time and respects date filters without inventing locations", async ({
   page,
   request,
 }) => {
   const { project } = await fixture(request, true),
     errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("pageerror", (error) => errors.push(error.message));
   try {
     await open(page, project);
-    const guide = page.getByRole("region", {
+    const reader = await readRecord(page, "起始觀測");
+    await expect(
+      reader.getByRole("heading", { name: "起始觀測", exact: true }),
+    ).toBeVisible();
+    await expect(
+      reader.getByText("沿用地點座標", { exact: true }),
+    ).toBeVisible();
+    await reader
+      .getByRole("button", { name: "下一筆事件", exact: true })
+      .click();
+    await expect(
+      reader.getByRole("heading", { name: "現地複查", exact: true }),
+    ).toBeVisible();
+    await expect(page.locator(".event-pin.focused.shared")).toHaveCount(1);
+    await page
+      .getByRole("button", { name: "關閉事件網頁", exact: true })
+      .click();
+    await page.getByText("篩選紀錄", { exact: true }).click();
+    await page.getByLabel("起日", { exact: true }).fill("2026-11-20");
+    const mapGuide = page.getByRole("region", {
       name: "事件時間導覽",
       exact: true,
     });
-    await guide
-      .getByRole("button", { name: "開始時間導覽", exact: true })
-      .click();
-    await expect(guide.getByText("起始觀測", { exact: true })).toBeVisible();
     await expect(
-      guide.getByText("沿用地區座標", { exact: true }),
+      mapGuide.getByRole("button", { name: "事件歷程", exact: true }),
     ).toBeVisible();
-    await guide
-      .getByRole("button", { name: "下一筆事件", exact: true })
-      .click();
-    await expect(guide.getByText("現地複查", { exact: true })).toBeVisible();
-    await expect(page.locator(".event-pin.focused.shared")).toHaveCount(1);
-    await page.getByText("篩選紀錄", { exact: true }).click();
+    await readRecord(page, "處置完成");
+    await expect(
+      reader.getByRole("heading", { name: "處置完成", exact: true }),
+    ).toBeVisible();
+    await expect(page.locator(".timeline .event-card")).toHaveCount(1);
     await page
-      .locator(".timeline-filters")
-      .getByLabel("事件類型")
-      .selectOption("engineering");
-    await expect(
-      guide.getByRole("button", { name: "開始時間導覽", exact: true }),
-    ).toBeVisible();
-    await guide
-      .getByRole("button", { name: "開始時間導覽", exact: true })
+      .getByRole("button", { name: "關閉事件網頁", exact: true })
       .click();
-    await expect(guide.getByText("第 1 / 1 筆", { exact: true })).toBeVisible();
-    await guide.getByRole("button", { name: "鳥瞰事件", exact: true }).click();
-    await centered(page, "處置完成");
+    await page.getByRole("button", { name: "專案範圍", exact: true }).click();
+    await expect(
+      page.locator('.leaflet-marker-icon[title="事件：處置完成"]'),
+    ).toBeInViewport();
+    await expect(page.locator(".event-pin")).toHaveCount(1);
+    await expect(page.getByLabel("起日", { exact: true })).toHaveValue(
+      "2026-11-20",
+    );
     await page.getByRole("button", { name: "清除篩選", exact: true }).click();
-    await expect(guide.getByText("第 3 / 3 筆", { exact: true })).toBeVisible();
+    await expect(
+      mapGuide.getByText("第 3 / 3 筆", { exact: true }),
+    ).toBeVisible();
     const saved = await request
       .get(`${API_BASE}/api/projects/${project.id}/events`)
-      .then((r) => r.json());
-    expect(saved.items.filter((e) => e.lat === null)).toHaveLength(2);
+      .then((response) => response.json());
+    expect(saved.items.filter((event) => event.lat === null)).toHaveLength(2);
     expect(errors).toEqual([]);
   } finally {
-    await fetch(`${API_BASE}/api/projects/${project.id}`, {
-      method: "DELETE",
-      headers,
-    });
+    await request.delete(`${API_BASE}/api/projects/${project.id}`, { headers });
   }
 });
-test("mobile tour stays accessible, synchronizes the timeline and resets on project navigation", async ({
+
+test("mobile tour stays accessible, synchronizes passive history and resets on project navigation", async ({
   page,
   request,
 }) => {
@@ -201,48 +220,40 @@ test("mobile tour stays accessible, synchronizes the timeline and resets on proj
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, project);
-    const guide = page.getByRole("region", {
-      name: "事件時間導覽",
-      exact: true,
-    });
-    await guide
-      .getByRole("button", { name: "開始時間導覽", exact: true })
-      .click();
-    await guide
-      .getByRole("button", { name: "下一筆事件", exact: true })
-      .click();
+    await readRecord(page, events["現地複查"].title);
     await centered(page, events["現地複查"].title);
+    await page
+      .getByRole("button", { name: "關閉事件網頁", exact: true })
+      .click();
     await page.getByRole("button", { name: "時間軸", exact: true }).click();
     await expect(
       page.locator(`[data-event-id="${events["現地複查"].id}"] .event-card`),
     ).toHaveClass(/chosen/);
     await page.getByRole("button", { name: "地圖", exact: true }).click();
+    const guide = page.getByRole("region", {
+      name: "事件時間導覽",
+      exact: true,
+    });
     await expect(guide.getByText("第 2 / 3 筆", { exact: true })).toBeVisible();
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-    await guide.getByRole("button", { name: "鳥瞰事件", exact: true }).click();
+    await page.getByRole("button", { name: "專案範圍", exact: true }).click();
     await page.screenshot({ path: "test-results/time-tour-mobile.png" });
     for (const event of Object.values(events))
       await expect(
-        page.getByRole("button", {
-          name: `閱讀事件：${event.title}`,
-          exact: true,
-        }),
+        page.locator(`.leaflet-marker-icon[title="事件：${event.title}"]`),
       ).toBeInViewport({ ratio: 1 });
     await page
       .getByRole("button", { name: "所有地區專案", exact: true })
       .click();
     await page.locator(`[data-project-id="${project.id}"]`).click();
     await expect(
-      guide.getByRole("button", { name: "開始時間導覽", exact: true }),
+      guide.getByRole("button", { name: "事件歷程", exact: true }),
     ).toBeVisible();
   } finally {
-    await fetch(`${API_BASE}/api/projects/${project.id}`, {
-      method: "DELETE",
-      headers,
-    });
+    await request.delete(`${API_BASE}/api/projects/${project.id}`, { headers });
   }
 });

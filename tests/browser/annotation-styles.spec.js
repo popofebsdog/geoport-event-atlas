@@ -1,3 +1,4 @@
+import { readRecord } from "./support/records";
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { API_BASE, UI_ORIGIN } from "./support/api";
@@ -315,7 +316,7 @@ test("individual annotation switches keep the full management list and never wri
   }
 });
 
-test("selected records, edits, new imports and overview respect annotation associations and individual switches", async ({
+test("selected records, edits, new imports and map extent respect annotation associations and individual switches", async ({
   page,
   request,
 }) => {
@@ -353,7 +354,11 @@ test("selected records, edits, new imports and overview respect annotation assoc
     await page.reload();
     await openAnnotations(page);
     await page
-      .getByRole("button", { name: "定位事件：關聯觀測紀錄", exact: true })
+      .getByRole("button", { name: "關閉標註管理", exact: true })
+      .click();
+    await readRecord(page, "關聯觀測紀錄");
+    await page
+      .getByRole("button", { name: "關閉事件網頁", exact: true })
       .click();
     await expect(page.locator(".annotation-layer")).toHaveCount(2);
     await openAnnotations(page);
@@ -373,16 +378,18 @@ test("selected records, edits, new imports and overview respect annotation assoc
     await page
       .getByRole("button", { name: "關閉標註管理", exact: true })
       .click();
+    await readRecord(page, "第二筆觀測紀錄");
     await page
-      .getByRole("button", { name: "定位事件：第二筆觀測紀錄", exact: true })
+      .getByRole("button", { name: "關閉事件網頁", exact: true })
       .click();
     await expect(page.locator(".annotation-layer")).toHaveCount(2);
     await expect(page.locator("path.annotation-LineString")).toHaveCount(0);
-    await page.getByRole("button", { name: "鳥瞰事件", exact: true }).click();
+    await page.getByRole("button", { name: "專案範圍", exact: true }).click();
     await expect(page.locator(".annotation-layer")).toHaveCount(2);
     await expect(page.locator("path.annotation-LineString")).toHaveCount(0);
+    await readRecord(page, "關聯觀測紀錄");
     await page
-      .getByRole("button", { name: "定位事件：關聯觀測紀錄", exact: true })
+      .getByRole("button", { name: "關閉事件網頁", exact: true })
       .click();
     await openAnnotations(page);
     await page.getByLabel("匯入 KML 或 KMZ", { exact: true }).setInputFiles({
@@ -414,6 +421,49 @@ test("selected records, edits, new imports and overview respect annotation assoc
         .getByRole("article", { name: "標註資訊：新增紀錄B測點", exact: true })
         .getByText("目前選取紀錄外", { exact: true }),
     ).toBeVisible();
+  } finally {
+    await fetch(`${API_BASE}/api/projects/${project.id}`, {
+      method: "DELETE",
+      headers,
+    });
+  }
+});
+
+test("a queued close event from an earlier annotation editor cannot clear a reopened form", async ({
+  page,
+  request,
+}) => {
+  const { project, items } = await fixture(request, page);
+  try {
+    await editor(page, "舊觀測點");
+    await page.evaluate(() => {
+      document.querySelector("dialog[open]").close();
+      document.querySelector('button[aria-label="編輯標註：舊觀測點"]').click();
+    });
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
+    const reopened = page.getByRole("dialog", {
+      name: "編輯地圖標註",
+      exact: true,
+    });
+    await expect(reopened).toBeVisible();
+    await expect(reopened.getByLabel("標註名稱", { exact: true })).toHaveValue(
+      "舊觀測點",
+    );
+    await reopened
+      .getByLabel("標註名稱", { exact: true })
+      .fill("重新開啟後保留");
+    await save(reopened);
+    const rows = await stored(request, project);
+    expect(rows).toHaveLength(3);
+    expect(rows.find((feature) => feature.id === items[0].id)).toMatchObject({
+      name: "重新開啟後保留",
+      geometry: definitions[0][1],
+    });
   } finally {
     await fetch(`${API_BASE}/api/projects/${project.id}`, {
       method: "DELETE",

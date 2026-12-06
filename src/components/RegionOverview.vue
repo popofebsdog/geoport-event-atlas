@@ -19,6 +19,15 @@ const {
   retryExternalLayer,
 } = layers;
 let map, markers;
+function showTaiwan() {
+  map.fitBounds(
+    [
+      [21.8, 119.3],
+      [25.5, 122.1],
+    ],
+    { padding: [32, 32] },
+  );
+}
 function rememberView() {
   const point = map.getCenter();
   emit("view", { center: [point.lat, point.lng], zoom: map.getZoom() });
@@ -65,9 +74,20 @@ function showAll() {
       props.projects.map((p) => [p.lat, p.lng]),
       { padding: [64, 64], maxZoom: 12 },
     );
-  else map.setView([23.85, 121], 7);
+  else showTaiwan();
 }
-watch(() => props.projects, paint, { deep: true });
+watch(
+  () => props.projects,
+  async () => {
+    paint();
+    await nextTick();
+    if (!map) return;
+    // Loaded project cards can change the mobile map's available height.
+    map.invalidateSize({ pan: false });
+    if (!props.view) showTaiwan();
+  },
+  { deep: true },
+);
 watch(listOpen, async () => {
   await nextTick();
   map?.invalidateSize();
@@ -77,7 +97,12 @@ onMounted(() => {
     zoomControl: false,
     zoomAnimation: false,
     fadeAnimation: false,
-  }).setView(props.view?.center || [23.85, 121], props.view?.zoom || 7);
+    zoomSnap: 0.25,
+    zoomDelta: 0.25,
+  });
+  if (props.view?.center && Number.isFinite(props.view.zoom))
+    map.setView(props.view.center, props.view.zoom);
+  else showTaiwan();
   layers.attach(map);
   addZoomControls(map, showAll, "所有專案範圍");
   markers = L.layerGroup().addTo(map);
@@ -107,7 +132,6 @@ onBeforeUnmount(() => {
     >
       <div class="section-heading">
         <div>
-          <span class="workspace-eyebrow">地理資料工作區</span>
           <h1>地區專案</h1>
         </div>
         <span class="count">{{ projects.length }}</span>
@@ -163,7 +187,7 @@ onBeforeUnmount(() => {
         :aria-pressed="adding"
         @click="adding = !adding"
       >
-        {{ adding ? "取消選點" : "地圖選點建立" }}
+        {{ adding ? "取消選點" : "點擊地圖建立專案" }}
       </button>
       <p v-if="adding" class="overview-pick-hint" role="status">
         請在地圖上選擇新地區位置

@@ -1,4 +1,5 @@
-import {fillRecordDate} from "./support/forms";
+import { historyCard } from "./support/records";
+import { fillRecordDate } from "./support/forms";
 import { API_BASE, UI_ORIGIN } from "./support/api";
 import { openAnnotations } from "./support/maps";
 import { test, expect } from "@playwright/test";
@@ -192,9 +193,7 @@ test("overview and project maps are separate, deep links survive reload and hist
     await expect(
       page.locator('.leaflet-marker-icon[title="兩層測試 B"]'),
     ).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: /兩層測試 B事件.*查看紀錄/ }),
-    ).toHaveCount(0);
+    await expect(historyCard(page, "兩層測試 B事件")).toHaveCount(0);
     await page
       .getByRole("button", { name: "＋ 新增事件", exact: true })
       .click();
@@ -204,31 +203,26 @@ test("overview and project maps are separate, deep links survive reload and hist
     await expect(page.locator("#overview-map")).toBeVisible();
     await page.goForward();
     await page.reload();
-    await expect(
-      page.getByRole("button", { name: /兩層測試 A事件.*查看紀錄/ }),
-    ).toBeVisible();
+    await expect(historyCard(page, "兩層測試 A事件")).toBeVisible();
     await page
       .getByRole("button", { name: "所有地區專案", exact: true })
       .click();
     await expect(page.locator("#overview-map")).toBeVisible();
     await page.getByRole("button", { name: /● 兩層測試 B/ }).click();
-    await expect(
-      page.getByRole("button", { name: /兩層測試 B事件.*查看紀錄/ }),
-    ).toBeVisible();
+    await expect(historyCard(page, "兩層測試 B事件")).toBeVisible();
     await expect(
       page.locator('.leaflet-marker-icon[title="事件：兩層測試 A事件"]'),
     ).toHaveCount(0);
     await page.goBack();
     await expect(page.locator("#overview-map")).toBeVisible();
     await page.goForward();
-    await expect(
-      page.getByRole("button", { name: /兩層測試 B事件.*查看紀錄/ }),
-    ).toBeVisible();
+    await expect(historyCard(page, "兩層測試 B事件")).toBeVisible();
     await expect(page.getByLabel("顯示事件圖層")).toHaveCount(0);
     await expect(
       page.locator('.leaflet-marker-icon[title="事件：兩層測試 B事件"]'),
     ).toBeVisible();
     await page.getByRole("button", { name: "地圖圖層", exact: true }).click();
+    await page.getByRole("tab", { name: "標註", exact: true }).click();
     await page.getByLabel("顯示標註圖層").check();
     expect(await page.locator(".annotation-layer").count()).toBe(1);
     await page
@@ -236,9 +230,7 @@ test("overview and project maps are separate, deep links survive reload and hist
       .click();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "時間軸", exact: true }).click();
-    await expect(
-      page.getByRole("button", { name: /兩層測試 B事件.*查看紀錄/ }),
-    ).toBeVisible();
+    await expect(historyCard(page, "兩層測試 B事件")).toBeVisible();
     await page.getByRole("button", { name: "地圖", exact: true }).click();
     await expect(page.locator("#map")).toBeVisible();
     expect(
@@ -318,9 +310,7 @@ test("a delayed event save does not navigate back or insert its record into anot
       "false",
     );
     await expect(page).toHaveURL(new RegExp(`#/projects/${projects[1].id}$`));
-    await expect(
-      page.getByRole("button", { name: /留在 A 的事件.*查看紀錄/ }),
-    ).toHaveCount(0);
+    await expect(historyCard(page, "留在 A 的事件")).toHaveCount(0);
     const saved = await request
       .get(`${API_BASE}/api/projects/${projects[0].id}/events`)
       .then((r) => r.json());
@@ -369,13 +359,11 @@ test("photos being prepared in one project cannot enter a new form after navigat
       c.getContext("2d").fillRect(0, 0, 40, 30);
       return c.toDataURL().split(",")[1];
     });
-    await page
-      .getByLabel("上傳照片（最多 5 張）")
-      .setInputFiles({
-        name: "pending.png",
-        mimeType: "image/png",
-        buffer: Buffer.from(png, "base64"),
-      });
+    await page.getByLabel("上傳照片（最多 5 張）").setInputFiles({
+      name: "pending.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(png, "base64"),
+    });
     await expect(page.getByText("正在處理照片…")).toBeVisible();
     await page.evaluate(
       (id) => (window.location.hash = `/projects/${id}`),

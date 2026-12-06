@@ -16,6 +16,6 @@
 - [x] TIFF只決定架構，寫入docs/imagery-architecture.md；本輪不啟用上傳／顯示／新付費服務。
 - [x] 子代理獨立交叉檢核到無未解P0／P1／P2。
 - [x] 主代理實際瀏覽器驗證桌機／手機、亮暗、3D往返與頁籤，保存截圖。
-- [ ] 更新PDF逐頁驗收表與交付文件，完整雙runtime回歸及建置，上傳新GitHub專案。
+- [x] 更新PDF逐頁表、移交文件；Node／Worker各136pass／4live skip，141單元及建置通過；新GitHub專案與雙CI連結已建立。
 
 - [x] 最新四類扁平篩選＋事件／調查兩種歷程隔離，public workspace與真UI RED／GREEN，空類／保存／鍵盤／手機獨立檢核。

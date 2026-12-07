@@ -37,4 +37,4 @@
 | 地區專案 | 地圖在左，台灣初始取景加大，返回／重載保留相機；「點擊地圖建立專案」不擋指北針。[首頁](images/pdf-browser-qa/final-overview.jpg) |
 | 手機及鍵盤 | 390×844版面在視窗內；亮暗可讀，地圖／Reader可展開與回復。調查分類Home／方向鍵保留焦點，退出聚焦原分類；描述18px／字重500，手機17px。 |
 
-完整單元、Node／Worker回歸、建置及CI以[交付紀錄](DELIVERY.md)為準；來源限制見[功能驗收](feedback-verification.md)。未部署新公開網站、未搬移正式資料，TIFF不是完成項目。
+完整單元、Node／Worker回歸、建置及CI以[交付紀錄](DELIVERY.md)為準；來源限制見[功能驗收](feedback-verification.md)。獨立公開網站的實際發布狀態見[雲端服務與Release驗證](cloud-release.md)；未搬移原站資料，TIFF不是完成項目。

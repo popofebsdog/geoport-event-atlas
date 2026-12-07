@@ -26,4 +26,4 @@
 
 ![最終到點後才顯示新紀錄](images/guide-entry-qa/guide-arrived.jpg)
 
-本輪沒有修改API、正式資料、3D動畫、帳號權限或TIFF範圍。新程式尚未部署公開正式站。
+本輪沒有修改API、正式資料、3D動畫、帳號權限或TIFF範圍。此處記錄公開前的本機驗收；後續發布狀態見[雲端服務與Release驗證](cloud-release.md)。

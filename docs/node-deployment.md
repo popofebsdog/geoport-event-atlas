@@ -1,6 +1,6 @@
 # Node.js／Express部署
 
-來源公開站使用 GitHub Pages + Cloudflare Workers / D1；新專案尚未部署正式服務。本Express後端是另一個可獨立部署的選項，啟動時建立自己的 SQLite，不會自動搬移正式站資料。
+來源公開站使用 GitHub Pages + Cloudflare Workers / D1；新專案的獨立公開服務與發布狀態見[雲端移交](cloud-release.md)。本Express後端是另一個可獨立部署的選項，啟動時建立自己的 SQLite，不會自動搬移正式站資料。
 
 ## 開發
 

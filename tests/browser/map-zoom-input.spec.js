@@ -392,16 +392,16 @@ test("sustained trusted wheel input advances during the gesture instead of waiti
       deltaY: -12,
       deltaMode: 0,
     });
-    const delta =
-      (4 *
+    const wheelDelta = (value) =>
+      (Math.sign(value) *
+        4 *
         Math.log(
           2 /
             (1 +
-              Math.exp(
-                -Math.abs(normalized / (m.options.wheelPxPerZoomLevel * 4)),
-              )),
+              Math.exp(-Math.abs(value / (m.options.wheelPxPerZoomLevel * 4)))),
         )) /
       Math.LN2;
+    const delta = wheelDelta(normalized);
     // A performance gesture must not saturate the map limit: once saturated,
     // later wheel events become no-ops and would conceal animation starvation.
     const startZoom = Math.min(m.getZoom(), m.getMaxZoom() - 60 * delta - 1);
@@ -410,15 +410,30 @@ test("sustained trusted wheel input advances during the gesture instead of waiti
         "Insufficient zoom range for the sustained wheel fixture",
       );
     m.setView(m.getCenter(), startZoom, { animate: false });
-    h.wheelTrace = { inputs: [], frames: [], running: true };
+    h.wheelTrace = {
+      inputs: [],
+      frames: [],
+      running: true,
+      normalizedTotal: 0,
+      deltaTotal: 0,
+    };
     m.getContainer().addEventListener(
       "wheel",
-      (event) =>
-        h.wheelTrace.inputs.push({
+      (event) => {
+        const trace = h.wheelTrace,
+          value = h.L.DomEvent.getWheelDelta(event);
+        trace.inputs.push({
           at: performance.now(),
           zoom: m.getZoom(),
-          normalized: h.L.DomEvent.getWheelDelta(event),
-        }),
+          normalized: value,
+        });
+        trace.normalizedTotal += value;
+        trace.deltaTotal += wheelDelta(value);
+        // CDP ACK is not DOM delivery. Coalesced events preserve total pixels,
+        // and the last delivered event establishes the true target/settle clock.
+        if (Math.abs(trace.normalizedTotal - 60 * normalized) < 0.000001)
+          trace.target = startZoom + trace.deltaTotal;
+      },
       { capture: true },
     );
     const frame = (at) => {
@@ -433,7 +448,7 @@ test("sustained trusted wheel input advances during the gesture instead of waiti
       if (h.wheelTrace.frames.length < 240) requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
-    return { zoom: m.getZoom(), delta };
+    return { zoom: m.getZoom(), normalized };
   });
   const cdp = await page.context().newCDPSession(page);
   try {
@@ -451,33 +466,18 @@ test("sustained trusted wheel input advances during the gesture instead of waiti
       await new Promise((resolve) => setTimeout(resolve, 16));
     }
     await Promise.all(deliveries);
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.inputHarness.wheelTrace.normalizedTotal),
+      )
+      .toBeCloseTo(60 * initial.normalized, 6);
     const progress = await page.evaluate((initial) => {
       const t = window.inputHarness.wheelTrace,
         last = t.inputs.at(-1);
-      const target =
-        initial +
-        t.inputs.reduce(
-          (sum, input) =>
-            sum +
-            (Math.sign(input.normalized) *
-              4 *
-              Math.log(
-                2 /
-                  (1 +
-                    Math.exp(
-                      -Math.abs(
-                        input.normalized /
-                          (window.inputHarness.map.options.wheelPxPerZoomLevel *
-                            4),
-                      ),
-                    )),
-              )) /
-              Math.LN2,
-          0,
-        );
-      t.target = target;
+      const target = t.target;
       return {
         inputs: t.inputs.length,
+        normalizedTotal: t.normalizedTotal,
         target,
         duration: last.at - t.inputs[0].at,
         duringRatio: (last.zoom - initial) / (target - initial),
@@ -488,6 +488,13 @@ test("sustained trusted wheel input advances during the gesture instead of waiti
       };
     }, initial.zoom);
     const target = progress.target;
+    console.log("SUSTAINED WHEEL DELIVERY", {
+      inputs: progress.inputs,
+      normalizedTotal: progress.normalizedTotal,
+      expectedNormalized: 60 * initial.normalized,
+      initial: initial.zoom,
+      target,
+    });
     await expect
       .poll(() => page.evaluate(() => window.inputHarness.map.getZoom()))
       .toBeCloseTo(target, 6);

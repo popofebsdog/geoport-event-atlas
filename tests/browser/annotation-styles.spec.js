@@ -112,10 +112,16 @@ test("a valid slow PUT remains pending until its feature response arrives", asyn
   try {
     await page.route(`**/api/features/${items[0].id}`, (route) => {
       pending = (async () => {
+        const started = performance.now();
         const response = await route.fetch();
         expect(response.status()).toBe(200);
-        // Longer than a UI assertion's 5s, within the app's 15s API budget.
-        await new Promise((resolve) => setTimeout(resolve, 6000));
+        const backendMs = performance.now() - started;
+        // Six seconds in total, not six more after a potentially slow backend.
+        const holdMs = Math.max(0, Math.ceil(6000 - backendMs));
+        if (holdMs) await new Promise((resolve) => setTimeout(resolve, holdMs));
+        const responseMs = performance.now() - started;
+        expect(responseMs).toBeGreaterThanOrEqual(6000);
+        console.log("SLOW ANNOTATION PUT", { backendMs, holdMs, responseMs });
         await route.fulfill({ response });
       })();
       return pending;
@@ -133,6 +139,73 @@ test("a valid slow PUT remains pending until its feature response arrives", asyn
       geometry: definitions[0][1],
     });
   } finally {
+    await pending?.catch(() => {});
+    await request.delete(`${API_BASE}/api/projects/${project.id}`, { headers });
+  }
+});
+
+test("a feature response after the API deadline keeps the draft and timeout instead of reporting success", async ({
+  page,
+  request,
+}) => {
+  const { project, items } = await fixture(request, page);
+  let pending, resolveBackend, release, backend;
+  const backendReady = new Promise((resolve) => (resolveBackend = resolve));
+  const held = new Promise((resolve) => (release = resolve));
+  try {
+    await page.route(`**/api/features/${items[0].id}`, (route) => {
+      pending = (async () => {
+        try {
+          const response = await route.fetch();
+          expect(response.status()).toBe(200);
+          backend = await response.json();
+          resolveBackend();
+          await held;
+          await route.fulfill({ response });
+        } finally {
+          resolveBackend();
+        }
+      })();
+      return pending;
+    });
+    const dialog = await editor(page, "舊觀測點");
+    await dialog.getByLabel("標註名稱", { exact: true }).fill("晚回應保留草稿");
+    const clockStart = new Date("2026-12-07T00:00:00Z");
+    await page.clock.install({ time: clockStart });
+    await page.clock.pauseAt(new Date(clockStart.getTime() + 1000));
+    const submit = dialog.getByRole("button", {
+      name: "儲存標註",
+      exact: true,
+    });
+    await submit.click();
+    await backendReady;
+    expect(backend).toMatchObject({
+      id: items[0].id,
+      name: "晚回應保留草稿",
+      geometry: definitions[0][1],
+    });
+    await page.clock.runFor(14999);
+    await expect(
+      dialog.getByRole("button", { name: "儲存中…", exact: true }),
+    ).toBeDisabled();
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+    await page.clock.runFor(1);
+    await expect(dialog.getByRole("alert")).toHaveText("連線逾時");
+    await expect(submit).toBeEnabled();
+    release();
+    await pending;
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("alert")).toHaveText("連線逾時");
+    await expect(dialog.getByLabel("標註名稱", { exact: true })).toHaveValue(
+      "晚回應保留草稿",
+    );
+    expect(
+      (await stored(request, project)).find(
+        (feature) => feature.id === items[0].id,
+      ),
+    ).toMatchObject({ name: "晚回應保留草稿", geometry: definitions[0][1] });
+  } finally {
+    release();
     await pending?.catch(() => {});
     await request.delete(`${API_BASE}/api/projects/${project.id}`, { headers });
   }

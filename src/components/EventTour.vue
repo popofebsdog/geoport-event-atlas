@@ -4,25 +4,14 @@ const props = defineProps({
   events: Array,
   currentId: String,
   reader: Boolean,
-  recordKind: { type: String, default: "event" },
   hasInvestigations: Boolean,
   hasEvents: { type: Boolean, default: true },
 });
 const emit = defineEmits(["select", "read", "investigate"]);
-const investigation = computed(() =>
-  ["survey", "simulation", "research"].includes(props.recordKind),
-);
 const index = computed(() =>
   props.events.findIndex((event) => event.id === props.currentId),
 );
 const current = computed(() => props.events[index.value]);
-function start() {
-  if (investigation.value) {
-    emit("investigate");
-    return;
-  }
-  emit("read");
-}
 function step(direction) {
   const next = index.value < 0 ? 0 : index.value + direction;
   if (next >= 0 && next < props.events.length)
@@ -62,14 +51,14 @@ function step(direction) {
       <button
         v-else
         class="primary"
-        :aria-label="investigation ? '調查歷程' : '事件歷程'"
-        :disabled="investigation ? !events.length : !hasEvents"
-        @click="start"
+        aria-label="事件歷程"
+        :disabled="!hasEvents"
+        @click="emit('read')"
       >
-        {{ investigation ? "調查歷程" : "事件歷程" }}
+        事件歷程
       </button>
       <button
-        v-if="!reader && !investigation"
+        v-if="!reader"
         aria-label="調查歷程"
         :disabled="!hasInvestigations"
         @click="emit('investigate')"

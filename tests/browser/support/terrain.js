@@ -63,22 +63,66 @@ export async function waitForTerrain(page, expected = "ready", options = {}) {
 // Wait for a newly painted frame, including source work, without treating a
 // previous ready state or immediately serialized GeoJSON as a rendered result.
 export async function waitForTerrainIdle(page, mapName = "appTerrain") {
-  const painted = await page.evaluate(
+  const result = await page.evaluate(
     ({ mapName, timeout }) => new Promise((resolve) => {
-      const map = window[mapName];
-      const finish = (ready) => {
+      const map = window[mapName], started = performance.now(), timeline = [];
+      let lastRender = -Infinity;
+      const snapshot = (type) => {
+        try {
+          const canvas = map.getCanvas(), center = map.getCenter();
+          const sources = Object.fromEntries(Object.keys(map.getStyle()?.sources ?? {})
+            .map((id) => [id, map.isSourceLoaded(id)]));
+          return {
+            type, elapsed: Math.round(performance.now() - started),
+            moving: map.isMoving(), zooming: map.isZooming(), rotating: map.isRotating(),
+            tilesLoaded: map.areTilesLoaded(), loaded: map.loaded(),
+            styleLoaded: map.isStyleLoaded(), sources,
+            zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(),
+            center: [center.lng, center.lat], connected: canvas.isConnected,
+            canvas: { width: canvas.width, height: canvas.height,
+              clientWidth: canvas.clientWidth, clientHeight: canvas.clientHeight },
+          };
+        } catch (error) {
+          return { type, elapsed: Math.round(performance.now() - started),
+            inspectionError: String(error) };
+        }
+      };
+      const initial = snapshot("begin");
+      const remember = (type) => {
+        timeline.push(snapshot(type));
+        if (timeline.length > 40) timeline.shift();
+      };
+      const onRender = () => {
+        const now = performance.now();
+        if (now - lastRender < 500) return;
+        lastRender = now;
+        remember("render");
+      };
+      const onResize = () => remember("resize");
+      const onMoveEnd = () => remember("moveend");
+      const finish = (ready, reason) => {
         clearTimeout(timer);
         map.off("idle", onIdle);
-        resolve(ready);
+        map.off("render", onRender);
+        map.off("resize", onResize);
+        map.off("moveend", onMoveEnd);
+        resolve({ painted: ready, reason, initial, final: snapshot(reason), timeline });
       };
-      const onIdle = () => finish(map.areTilesLoaded() && !map.isMoving());
-      const timer = setTimeout(() => finish(false), timeout);
+      const onIdle = () => {
+        remember("idle");
+        finish(map.areTilesLoaded() && !map.isMoving(), "idle");
+      };
+      const timer = setTimeout(() => finish(false, "timeout"), timeout);
       map.once("idle", onIdle);
+      map.on("render", onRender);
+      map.on("resize", onResize);
+      map.on("moveend", onMoveEnd);
       map.triggerRepaint();
     }),
     { mapName, timeout: TERRAIN_STATE_TIMEOUT },
   );
-  expect(painted, "terrain must finish painting within its bounded setup budget").toBe(true);
+  if (!result.painted) console.log("Terrain paint diagnostics:", JSON.stringify(result, null, 2));
+  expect(result.painted, "terrain must finish painting within its bounded setup budget").toBe(true);
 }
 
 // Observe public methods/events without changing camera actions or listening to

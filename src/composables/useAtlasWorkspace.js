@@ -23,6 +23,7 @@ import {
 } from "../lib/timeline";
 import { useProjectMap } from "./useProjectMap";
 const INVESTIGATION_KINDS = ["survey", "simulation", "research"];
+const INITIAL_READING_ZOOM = 16.5;
 
 export function useAtlasWorkspace() {
   const projects = ref([]),
@@ -77,7 +78,8 @@ export function useAtlasWorkspace() {
     activeEvent = ref(null);
   const readerWide = ref(false), pendingEvent = ref(null);
   let readGeneration = 0, cancelLocation = null;
-  let readingCameraInitialized = false, readingCameraZoom = 14.5;
+  let readingCameraInitialized = false, readingCameraZoom = INITIAL_READING_ZOOM;
+  let readingCameraRecordId = "";
   const photos = ref([]),
     photoBusy = ref(false);
   let formGeneration = 0;
@@ -174,8 +176,8 @@ export function useAtlasWorkspace() {
     mapRef.value?.stop();
   }
   function preferredReadingZoom() {
-    if (!readingCameraInitialized) return 14.5;
-    return pendingEvent.value || cancelLocation ? readingCameraZoom : (mapRef.value?.getZoom() ?? 14.5);
+    if (!readingCameraInitialized) return INITIAL_READING_ZOOM;
+    return pendingEvent.value || cancelLocation ? readingCameraZoom : (mapRef.value?.getZoom() ?? INITIAL_READING_ZOOM);
   }
   function setRecordKind(kind) {
     if (
@@ -282,7 +284,9 @@ export function useAtlasWorkspace() {
       !visibleEvents.value.some((item) => item.id === event.id)) return false;
     cancelLocation?.();
     readingCameraZoom = zoom;
-    const instance = mapRef.value, projectId = selectedId.value;
+    const instance = mapRef.value, projectId = selectedId.value,
+      readVersion = readGeneration,
+      differentRecord = readingCameraInitialized && readingCameraRecordId !== event.id;
     const point = L.latLng(event.lat ?? selected.value.lat, event.lng ?? selected.value.lng);
     focusedEventId.value = event.id;
     mobileTab.value = "map";
@@ -291,26 +295,60 @@ export function useAtlasWorkspace() {
     await nextTick();
     if (mapRef.value !== instance || selectedId.value !== projectId ||
       focusedEventId.value !== event.id || !instance?.getContainer().isConnected) return false;
-    const reached = () => mapRef.value === instance && selectedId.value === projectId &&
-      focusedEventId.value === event.id &&
-      instance.latLngToContainerPoint(point).distanceTo(instance.getSize().divideBy(2)) <= 1 &&
-      Math.abs(instance.getZoom() - zoom) < 0.001;
+    const currentRead = () => mapRef.value === instance && selectedId.value === projectId &&
+      readGeneration === readVersion && focusedEventId.value === event.id &&
+      instance.getContainer().isConnected;
+    const reachedTarget = (center, targetZoom) => currentRead() &&
+      instance.latLngToContainerPoint(center).distanceTo(instance.getSize().divideBy(2)) <= 1 &&
+      Math.abs(instance.getZoom() - targetZoom) < 0.001;
+    const reached = () => reachedTarget(point, zoom);
     const completed = new Promise((resolve) => {
-      let timer, finished = false;
+      const deadline = performance.now() + 4000;
+      let timer, finished = false, contextTarget = null, contextMotion = false,
+        startingFlight = false;
       const finish = (success) => {
         if (finished) return;
         finished = true;
-        if (success) readingCameraInitialized = true;
+        if (success) {
+          readingCameraInitialized = true;
+          readingCameraRecordId = event.id;
+        }
         clearTimeout(timer);
         instance.off("moveend", moved);
         instance.off("dragstart", cancelled);
+        instance.off("movestart", interrupted);
         if (cancelLocation === cancelled) cancelLocation = null;
         resolve(success);
       };
-      const moved = () => { if (reached()) finish(true); };
       const cancelled = () => finish(false);
+      const interrupted = () => { if (contextMotion && !startingFlight) finish(false); };
+      const valid = () => !finished && cancelLocation === cancelled && currentRead();
+      const expired = () => {
+        const stopContext = contextMotion && valid();
+        finish(false);
+        if (stopContext) instance.stop();
+      };
+      const fly = (center, targetZoom, duration, animate) => {
+        if (!valid()) { finish(false); return; }
+        startingFlight = true;
+        try {
+          instance.flyTo(center, targetZoom, { duration, animate });
+        } finally {
+          startingFlight = false;
+        }
+      };
+      const moved = () => {
+        if (!valid()) { finish(false); return; }
+        if (contextMotion && performance.now() >= deadline) { expired(); return; }
+        if (contextTarget) {
+          if (!reachedTarget(contextTarget.center, contextTarget.zoom)) return;
+          contextTarget = null;
+          fly(point, zoom, 0.85, true);
+        }
+        if (!contextTarget && reached()) finish(true);
+      };
       cancelLocation = cancelled;
-      timer = setTimeout(cancelled, 4000);
+      timer = setTimeout(expired, 4000);
       runCamera((current) => {
         if (cancelLocation !== cancelled || current !== instance ||
           selectedId.value !== projectId || focusedEventId.value !== event.id) {
@@ -319,17 +357,24 @@ export function useAtlasWorkspace() {
         }
         if (current.getContainer().clientWidth) current.invalidateSize();
         current.stop();
-        if (reached()) { finish(true); return; }
+        const animate = terrainMode.value !== "3d" && !!current.getContainer().clientWidth &&
+          !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const contextZoom = Math.max(current.getMinZoom(), zoom - 0.75);
+        const near = current.latLngToContainerPoint(point)
+          .distanceTo(current.getSize().divideBy(2)) <= current.getSize().x;
+        if (animate && differentRecord && near && contextZoom < zoom - 0.001) {
+          contextTarget = { center: current.getCenter(), zoom: contextZoom };
+          contextMotion = true;
+        }
+        if (!contextTarget && reached()) { finish(true); return; }
         instance.on("moveend", moved);
         instance.on("dragstart", cancelled);
+        instance.on("movestart", interrupted);
         const distance = current.getCenter().distanceTo(point);
         // The terrain scene mirrors this hidden map; resize must not interrupt a hidden flight.
-        current.flyTo(point, zoom, {
-          duration: Math.min(1.2, 0.65 + distance / 100000),
-          animate: terrainMode.value !== "3d" && !!current.getContainer().clientWidth &&
-            !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-        });
-        if (reached()) finish(true);
+        if (contextTarget) fly(contextTarget.center, contextTarget.zoom, 0.3, true);
+        else fly(point, zoom, Math.min(1.4, 0.85 + distance / 100000), animate);
+        if (!contextTarget && reached()) finish(true);
       });
     });
     scrollFocusedCard();

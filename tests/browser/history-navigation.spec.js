@@ -182,3 +182,92 @@ test("390px investigation browse and single-row reading stay within the viewport
       .toBe(true);
   }
 });
+
+for (const exit of ["返回導覽", "關閉事件網頁"])
+  test(`history entries survive investigation ${exit} without resetting filters or project`, async ({
+    page,
+  }) => {
+    await setup(page);
+    await main(page)
+      .getByRole("tab", { name: "現地調查", exact: true })
+      .click();
+    await page.locator(".timeline-filters > summary").click();
+    await page.getByLabel("起日", { exact: true }).fill("2026-12-01");
+    await page.getByLabel("迄日", { exact: true }).fill("2026-12-05");
+    await showHistoryEntries(page);
+    await page.getByRole("button", { name: "調查歷程", exact: true }).click();
+    await expect(reader(page)).toHaveAttribute("aria-busy", "false");
+    await expect(reader(page).locator("header h2")).toHaveText("survey紀錄2");
+    await page.getByRole("button", { name: exit, exact: true }).click();
+    await expect(reader(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/projects\/history-nav$/);
+    await expect(
+      main(page).getByRole("tab", { name: "現地調查", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByLabel("起日", { exact: true })).toHaveValue(
+      "2026-12-01",
+    );
+    await expect(page.getByLabel("迄日", { exact: true })).toHaveValue(
+      "2026-12-05",
+    );
+    const mapBox = await page.locator("#map").boundingBox();
+    const pin = await page
+      .locator('.leaflet-marker-icon[title="事件：survey紀錄2"]')
+      .boundingBox();
+    expect(
+      Math.hypot(
+        pin.x + pin.width / 2 - mapBox.x - mapBox.width / 2,
+        pin.y + pin.height / 2 - mapBox.y - mapBox.height / 2,
+      ),
+    ).toBeLessThanOrEqual(1);
+    for (const name of ["事件歷程", "調查歷程"])
+      await expect(
+        page.getByRole("button", { name, exact: true }),
+      ).toBeEnabled();
+    await page.getByRole("button", { name: "事件歷程", exact: true }).click();
+    await expect(reader(page)).toHaveAttribute("aria-busy", "false");
+    await expect(reader(page).locator("header h2")).toHaveText("event紀錄0");
+    await expect(main(page).getByRole("tab")).toHaveText(["事件時間軸2"]);
+    await expect(
+      page.getByRole("button", { name: "調查歷程", exact: true }),
+    ).toHaveCount(0);
+  });
+
+test("history entries remain available after exiting an empty research category", async ({
+  page,
+}) => {
+  await setup(page, "research");
+  await showHistoryEntries(page);
+  await page.getByRole("button", { name: "調查歷程", exact: true }).click();
+  await expect(reader(page)).toHaveAttribute("aria-busy", "false");
+  await main(page).getByRole("tab", { name: "研判成果", exact: true }).click();
+  await expect(reader(page)).toHaveCount(0);
+  await expect(main(page).getByRole("tab")).toHaveCount(3);
+  await page.getByRole("button", { name: "返回導覽", exact: true }).click();
+  await expect(
+    main(page).getByRole("tab", { name: "研判成果", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  for (const name of ["事件歷程", "調查歷程"])
+    await expect(page.getByRole("button", { name, exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "事件歷程", exact: true }).click();
+  await expect(reader(page)).toHaveAttribute("aria-busy", "false");
+  await expect(reader(page).locator("header h2")).toHaveText("event紀錄0");
+});
+
+test("history entries stay visible and disabled when dates exclude both histories", async ({
+  page,
+}) => {
+  await setup(page);
+  await main(page).getByRole("tab", { name: "研判成果", exact: true }).click();
+  await page.locator(".timeline-filters > summary").click();
+  await page.getByLabel("起日", { exact: true }).fill("2027-01-01");
+  for (const name of ["事件歷程", "調查歷程"]) {
+    const entry = page.getByRole("button", { name, exact: true });
+    await expect(entry).toBeVisible();
+    await expect(entry).toBeDisabled();
+  }
+  await expect(page.getByLabel("起日", { exact: true })).toHaveValue(
+    "2027-01-01",
+  );
+  await expect(reader(page)).toHaveCount(0);
+});

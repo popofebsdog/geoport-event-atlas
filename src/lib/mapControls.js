@@ -27,7 +27,7 @@ export function changeBaseLayer(map, layers, kind) {
     if (map.hasLayer(layer)) map.removeLayer(layer);
   layers[kind].addTo(map);
 }
-export function addZoomControls(map, onFit, label = "專案範圍") {
+export function addZoomControls(map, onFit, label = "專案範圍", onZoom) {
   const control = L.control.zoom({ position: "bottomleft" }).addTo(map),
     button = document.createElement("button");
   button.type = "button";
@@ -64,4 +64,36 @@ export function addZoomControls(map, onFit, label = "專案範圍") {
     },
   });
   new North().addTo(map);
+  const container = control.getContainer();
+  function zoomClick(event) {
+    const button = event.target.closest(
+      ".leaflet-control-zoom-in, .leaflet-control-zoom-out",
+    );
+    if (!button || !container.contains(button)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    // A single boundary flag is stale during flight; the zoom controller owns
+    // target limits. Keep the public control.disable() state (both disabled).
+    const disabled = [
+      ...container.querySelectorAll(
+        ".leaflet-control-zoom-in, .leaflet-control-zoom-out",
+      ),
+    ].every((item) => item.getAttribute("aria-disabled") === "true");
+    if (!disabled)
+      onZoom(
+        button.classList.contains("leaflet-control-zoom-in") ? 1 : -1,
+        event.shiftKey,
+      );
+    if (event.screenX > 0 && event.screenY > 0)
+      map.getContainer().focus({ preventScroll: true });
+  }
+  function cleanup() {
+    container.removeEventListener("click", zoomClick, true);
+    map.off("unload", cleanup);
+  }
+  if (onZoom) {
+    container.addEventListener("click", zoomClick, true);
+    map.once("unload", cleanup);
+  }
+  return cleanup;
 }

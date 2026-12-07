@@ -10,7 +10,7 @@ jobs:
   verify:
     name: Verify ${{ matrix.runtime }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -28,6 +28,9 @@ jobs:
       - name: Prepare local test configuration
         run: cp .dev.vars.example .dev.vars
       - run: npx playwright install --only-shell chromium
+      - name: Diagnose terrain and annotation reload on manual runs
+        if: github.event_name == 'workflow_dispatch'
+        run: npm run test:e2e -- terrain-integration.spec.js annotation-styles.spec.js --grep "real App 3D keeps record and annotation geometry, themes and Reader focus|line and polygon styles render and persist while imported KML remains editable and exports styles" --repeat-each=3
       - run: npm run test:e2e
       - run: npm run build
       - name: Save failed browser diagnostics

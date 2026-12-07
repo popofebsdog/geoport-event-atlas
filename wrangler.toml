@@ -12,3 +12,19 @@ binding = "DB"
 database_name = "geoport-event-atlas"
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
+
+# Public deployment is isolated from local development and the original service.
+[env.production]
+name = "geoport-event-atlas-api"
+workers_dev = true
+
+[env.production.vars]
+ALLOWED_ORIGINS = "https://geoport-event-atlas.pages.dev,https://popofebsdog.github.io"
+TURNSTILE_HOSTNAMES = "geoport-event-atlas.pages.dev,popofebsdog.github.io"
+LOCAL_DEV = "false"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "geoport-event-atlas"
+database_id = "6fc60d90-ca3f-4002-ae0b-777ad324baaa"
+migrations_dir = "migrations"

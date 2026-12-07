@@ -168,7 +168,38 @@ for (const width of [1280, 390])
     await expect(page.getByText("地理資料工作區", { exact: true })).toHaveCount(
       0,
     );
+    const overviewSource = await (
+      await page.request.get("/src/components/RegionOverview.vue")
+    ).text();
+    const leafletPath = overviewSource.match(
+      /from ["']([^"']*\/leaflet\.js[^"']*)["']/,
+    )[1];
+    await page.evaluate(async (path) => {
+      const { default: library } = await import(path), original = library.Map.prototype.flyTo;
+      library.Map.prototype.flyTo = function (point, zoom, options) {
+        if (this.getContainer().id === "overview-map") {
+          const map = this;
+          const state = window.overviewZoomState = {
+            startZoom: map.getZoom(), targetZoom: zoom, settled: false,
+          };
+          const completed = () => {
+            if (Math.abs(map.getZoom() - zoom) >= .001 ||
+              map.latLngToContainerPoint(point)
+                .distanceTo(map.getSize().divideBy(2)) > 1) return;
+            state.settled = true;
+            map.off("moveend", completed);
+          };
+          map.on("moveend", completed);
+        }
+        return original.call(this, point, zoom, options);
+      };
+    }, leafletPath);
     await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+    // Marker existence does not mean the 120 ms camera flight has finished.
+    // Save the final view, so returning is compared with the same real camera.
+    await expect.poll(() => page.evaluate(() => window.overviewZoomState?.settled)).toBe(true);
+    const zoom = await page.evaluate(() => window.overviewZoomState);
+    expect(zoom.targetZoom).toBe(zoom.startZoom + .25);
     const position = async () => {
       const [point, frame] = await Promise.all([
         north.boundingBox(),

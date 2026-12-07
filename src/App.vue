@@ -309,7 +309,6 @@ watch(terrainMode, async (mode) => {
           "
           :events="visibleEvents"
           :current-id="focusedEventId"
-          :record-kind="activeRecordKind"
           :has-events="eventHistory.length > 0"
           :has-investigations="investigationHistory.length > 0"
           @read="startEventHistory"

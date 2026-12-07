@@ -1,5 +1,6 @@
 import { API_BASE, UI_ORIGIN } from "./support/api";
 import { openAnnotations } from "./support/maps";
+import { enterEditMode } from "./support/records";
 import { test, expect } from "@playwright/test";
 import { readKmz, writeKmz } from "../../shared/kml.js";
 import { DEFAULT_ANNOTATION_STYLE } from "../../shared/annotations.js";
@@ -51,14 +52,13 @@ test("KMZ imports project annotation cards and exports selectable KMZ without cr
     await page.route("**/tile.openstreetmap.org/**", (r) => r.abort());
     await page.route("**/services.arcgisonline.com/**", (r) => r.abort());
     await page.goto(`/#/projects/${project.id}`);
+    await enterEditMode(page);
     await openAnnotations(page, 0);
-    await page
-      .getByLabel("匯入 KML 或 KMZ")
-      .setInputFiles({
-        name: "field.kmz",
-        mimeType: "application/vnd.google-earth.kmz",
-        buffer: Buffer.from(writeKmz(features)),
-      });
+    await page.getByLabel("匯入 KML 或 KMZ").setInputFiles({
+      name: "field.kmz",
+      mimeType: "application/vnd.google-earth.kmz",
+      buffer: Buffer.from(writeKmz(features)),
+    });
     const editor = page.getByRole("dialog", { name: "儲存地圖標註" });
     await expect(editor.getByText("將新增 2 筆標註")).toBeVisible();
     await editor
@@ -89,7 +89,11 @@ test("KMZ imports project annotation cards and exports selectable KMZ without cr
     expect(file.suggestedFilename()).toMatch(/\.kmz$/);
     const { readFile } = await import("node:fs/promises");
     expect(readKmz(new Uint8Array(await readFile(await file.path())))).toEqual(
-      features.map(feature => ({ ...feature, event_id: null, style: { ...DEFAULT_ANNOTATION_STYLE } })),
+      features.map((feature) => ({
+        ...feature,
+        event_id: null,
+        style: { ...DEFAULT_ANNOTATION_STYLE },
+      })),
     );
   } finally {
     await fetch(`${API_BASE}/api/projects/${project.id}`, {
@@ -112,6 +116,7 @@ test("unsafe KML and the replaced GeoJSON upload fail before saving any annotati
     await page.route("**/tile.openstreetmap.org/**", (r) => r.abort());
     await page.route("**/services.arcgisonline.com/**", (r) => r.abort());
     await page.goto(`/#/projects/${project.id}`);
+    await enterEditMode(page);
     await openAnnotations(page, 0);
     const input = page.getByLabel("匯入 KML 或 KMZ");
     await input.setInputFiles({

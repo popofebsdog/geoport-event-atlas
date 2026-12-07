@@ -1,6 +1,14 @@
 <script setup>
-import { provide, defineAsyncComponent, watch, nextTick, computed, ref } from "vue";
+import {
+  provide,
+  defineAsyncComponent,
+  watch,
+  nextTick,
+  computed,
+  ref,
+} from "vue";
 import "./styles/terrain-integration.css";
+import "./styles/workspace-modes.css";
 import { RECORD_KINDS, RECORD_VIEWS } from "../shared/records";
 import { useAtlasWorkspace } from "./composables/useAtlasWorkspace";
 import { workspaceKey } from "./composables/workspaceContext";
@@ -12,6 +20,7 @@ import RegionOverview from "./components/RegionOverview.vue";
 import MapAnnotations from "./components/MapAnnotations.vue";
 import EventTour from "./components/EventTour.vue";
 import EventTimeline from "./components/EventTimeline.vue";
+import HistoryRail from "./components/HistoryRail.vue";
 import EventReader from "./components/EventReader.vue";
 import RecordEditor from "./components/RecordEditor.vue";
 const TerrainView = defineAsyncComponent(
@@ -21,10 +30,18 @@ const workspace = useAtlasWorkspace();
 provide(workspaceKey, workspace);
 const {
   selected,
+  workspaceMode,
+  setWorkspaceMode,
+  modeSwitchDisabled,
   activeRecordKind,
   kindCounts,
   setRecordKind,
   historySession,
+  historyEvents,
+  eventHistory,
+  investigationHistory,
+  pendingEvent,
+  readTourEvent,
   exitHistory,
   activeEvent,
   readerWide,
@@ -89,16 +106,24 @@ const newRecordLabel = computed(() =>
       ? "新增事件"
       : "新增" + RECORD_KINDS[activeRecordKind.value],
 );
-const recordViewKinds = computed(() => historySession.value === "event"
-  ? ["event"] : historySession.value === "investigation" ? ["survey", "simulation", "research"] : Object.keys(RECORD_VIEWS));
+const recordViewKinds = computed(() =>
+  historySession.value === "event"
+    ? ["event"]
+    : historySession.value === "investigation"
+      ? ["survey", "simulation", "research"]
+      : Object.keys(RECORD_VIEWS),
+);
 const historyNavigation = ref(null);
 async function exitHistoryNavigation() {
   exitHistory();
   await nextTick();
-  historyNavigation.value?.querySelector('[role="tab"][aria-selected="true"]')?.focus();
+  historyNavigation.value
+    ?.querySelector('[role="tab"][aria-selected="true"]')
+    ?.focus();
 }
 function moveRecordTab(event, index) {
-  const next = (index + recordViewKinds.value.length) % recordViewKinds.value.length;
+  const next =
+    (index + recordViewKinds.value.length) % recordViewKinds.value.length;
   setRecordKind(recordViewKinds.value[next]);
   event.currentTarget.parentElement.children[next].focus();
 }
@@ -115,7 +140,7 @@ watch(terrainMode, async (mode) => {
   if (mode !== "2d" || !instance) return;
   await nextTick();
   if (mapRef.value === instance && instance.getContainer().isConnected)
-    instance.invalidateSize({ pan: false });
+    instance.invalidateSize({ animate: false });
 });
 </script>
 
@@ -143,31 +168,66 @@ watch(terrainMode, async (mode) => {
       <div class="project-title min-w-0 flex-1">
         <h1>{{ selected.name }}</h1>
       </div>
-      <button
-        class="primary mobile-add-event"
-        :disabled="busy"
-        @click="openForm('event')"
-      >
-        ＋ {{ newRecordLabel }}
-      </button>
+      <div class="workspace-mode-control" role="group" aria-label="專案模式">
+        <button
+          type="button"
+          :aria-pressed="workspaceMode === 'guide'"
+          :disabled="modeSwitchDisabled"
+          @click="setWorkspaceMode('guide')"
+        >
+          導覽模式
+        </button>
+        <button
+          type="button"
+          :aria-pressed="workspaceMode === 'edit'"
+          :disabled="modeSwitchDisabled"
+          @click="setWorkspaceMode('edit')"
+        >
+          新增模式
+        </button>
+      </div>
     </nav>
-    <div ref="historyNavigation" class="history-navigation" :class="{ 'history-session-nav': !!historySession }">
+    <div
+      ref="historyNavigation"
+      class="history-navigation"
+      :class="{ 'history-session-nav': !!historySession }"
+    >
       <nav class="record-kind-tabs" role="tablist" aria-label="資料分類">
-        <button v-for="(kind, index) in recordViewKinds" :key="kind" role="tab"
-          :aria-label="RECORD_VIEWS[kind]" :aria-selected="activeRecordKind === kind"
+        <button
+          v-for="(kind, index) in recordViewKinds"
+          :key="kind"
+          role="tab"
+          :aria-label="RECORD_VIEWS[kind]"
+          :aria-selected="activeRecordKind === kind"
           :tabindex="activeRecordKind === kind ? 0 : -1"
           @click="setRecordKind(kind)"
           @keydown.right.prevent="moveRecordTab($event, index + 1)"
           @keydown.left.prevent="moveRecordTab($event, index - 1)"
           @keydown.home.prevent="moveRecordTab($event, 0)"
-          @keydown.end.prevent="moveRecordTab($event, recordViewKinds.length - 1)">
+          @keydown.end.prevent="
+            moveRecordTab($event, recordViewKinds.length - 1)
+          "
+        >
           <RecordKindIcon v-if="kind !== 'all'" :kind="kind" />
-          {{ RECORD_VIEWS[kind] }}<span aria-hidden="true">{{ kindCounts[kind] }}</span>
+          {{ RECORD_VIEWS[kind]
+          }}<span aria-hidden="true">{{ kindCounts[kind] }}</span>
         </button>
       </nav>
-      <button v-if="historySession" type="button" class="history-exit" @click="exitHistoryNavigation">返回全部資料</button>
+      <button
+        v-if="historySession"
+        type="button"
+        class="history-exit"
+        @click="exitHistoryNavigation"
+      >
+        返回導覽
+      </button>
     </div>
-    <div class="mobile-workspace-tabs" role="group" aria-label="專案檢視">
+    <div
+      v-if="!activeEvent && !pendingEvent"
+      class="mobile-workspace-tabs"
+      role="group"
+      aria-label="專案檢視"
+    >
       <button
         :aria-pressed="mobileTab === 'map'"
         @click="
@@ -185,12 +245,20 @@ watch(terrainMode, async (mode) => {
       >
         {{ activeRecordKind === "event" ? "時間軸" : "資料清單" }}
       </button>
+      <button
+        v-if="workspaceMode === 'edit'"
+        class="primary"
+        :disabled="busy"
+        @click="openForm('event')"
+      >
+        ＋ {{ newRecordLabel }}
+      </button>
     </div>
     <main
       class="workspace project-workspace"
       :class="{
         'mobile-show-sidebar': mobileTab === 'sidebar',
-        'has-reader': !!activeEvent,
+        'has-reader': !!(activeEvent || pendingEvent),
         'reader-expanded': !!activeEvent && readerWide,
       }"
       :aria-busy="busy"
@@ -198,10 +266,13 @@ watch(terrainMode, async (mode) => {
       <aside
         class="timeline-panel"
         :aria-label="
-          '專案' + (activeRecordKind === 'all' ? '全部資料' : RECORD_KINDS[activeRecordKind])
+          '專案' +
+          (activeRecordKind === 'all'
+            ? '全部資料'
+            : RECORD_KINDS[activeRecordKind])
         "
       >
-        <div class="timeline-head">
+        <div v-if="workspaceMode === 'edit'" class="timeline-head">
           <button
             class="primary wide new-event-primary"
             :disabled="busy"
@@ -210,24 +281,47 @@ watch(terrainMode, async (mode) => {
             ＋ {{ newRecordLabel }}
           </button>
           <div class="project-record-actions">
-              <div class="project-management-options" role="group" aria-label="專案管理">
-                <button @click="askExport">匯出專案</button>
-                <button @click="editRecord('project', selected)">
-                  編輯地區
-                </button>
-                <button
-                  class="danger-text"
-                  @click="askDelete('projects', selected)"
-                >
-                  刪除地區
-                </button>
-              </div>
+            <div
+              class="project-management-options"
+              role="group"
+              aria-label="專案管理"
+            >
+              <button @click="askExport">匯出專案</button>
+              <button @click="editRecord('project', selected)">編輯地區</button>
+              <button
+                class="danger-text"
+                @click="askDelete('projects', selected)"
+              >
+                刪除地區
+              </button>
+            </div>
           </div>
         </div>
+        <EventTour
+          v-if="
+            workspaceMode === 'guide' &&
+            events.length &&
+            !activeEvent &&
+            !historySession &&
+            !annotationDrawing &&
+            !annotationsPanelOpen &&
+            mapMode === 'browse'
+          "
+          :events="visibleEvents"
+          :current-id="focusedEventId"
+          :record-kind="activeRecordKind"
+          :has-events="eventHistory.length > 0"
+          :has-investigations="investigationHistory.length > 0"
+          @read="startEventHistory"
+          @investigate="startInvestigation"
+        />
         <EventTimeline />
       </aside>
       <section class="map-panel project-map-panel" aria-label="專案地圖">
-        <div class="project-map-canvas" :class="{ 'terrain-active': terrainMode === '3d' }">
+        <div
+          class="project-map-canvas"
+          :class="{ 'terrain-active': terrainMode === '3d' }"
+        >
           <!-- Leaflet owns this element's classes; Vue state belongs on its parent. -->
           <div id="map"></div>
           <TerrainView
@@ -255,6 +349,7 @@ watch(terrainMode, async (mode) => {
             @update:terrain-mode="changeTerrainMode"
             :external-layers="externalLayers"
             annotations
+            :can-annotate="workspaceMode === 'edit'"
             :annotations-open="annotationsPanelOpen"
             :show-annotations="showAnnotations"
             :count="features.length"
@@ -280,7 +375,7 @@ watch(terrainMode, async (mode) => {
           </div>
           <div id="map-drawing-controls"></div>
           <aside
-            v-show="annotationsPanelOpen"
+            v-show="workspaceMode === 'edit' && annotationsPanelOpen"
             class="map-annotations-panel"
             aria-label="地圖標註管理"
           >
@@ -324,22 +419,14 @@ watch(terrainMode, async (mode) => {
             />
           </aside>
         </div>
-        <EventTour
+        <HistoryRail
           v-if="
-            events.length &&
-            !activeEvent &&
-            !historySession &&
-            !annotationDrawing &&
-            !annotationsPanelOpen &&
-            mapMode === 'browse'
+            !annotationDrawing && !annotationsPanelOpen && mapMode === 'browse'
           "
-          :events="visibleEvents"
+          :events="historySession ? historyEvents : visibleEvents"
           :current-id="focusedEventId"
-          :record-kind="activeRecordKind"
-          :has-events="kindCounts.event > 0"
-          :has-investigations="kindCounts.survey + kindCounts.simulation + kindCounts.research > 0"
-          @read="startEventHistory"
-          @investigate="startInvestigation"
+          :session="workspaceMode === 'guide' ? historySession : null"
+          @select="readTourEvent"
         />
       </section>
       <EventReader />

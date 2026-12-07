@@ -1,5 +1,6 @@
 import { API_BASE, UI_ORIGIN } from "./support/api";
 import { test, expect } from "@playwright/test";
+import { enterEditMode } from "./support/records";
 const headers = {
   Origin: UI_ORIGIN,
   Authorization: "Bearer local-development-only-not-for-production",
@@ -73,7 +74,7 @@ test("basemaps, data layers and annotation creation have independent tools on de
     });
     await expect(basemapTool).toBeVisible();
     await expect(layerTool).toBeVisible();
-    await expect(createTool).toBeVisible();
+    await expect(createTool).toHaveCount(0);
     await basemapTool.click();
     await expect(
       page.getByRole("group", { name: "底圖", exact: true }),
@@ -106,6 +107,10 @@ test("basemaps, data layers and annotation creation have independent tools on de
     await expect(event).toBeVisible();
     await page.getByRole("checkbox", { name: "顯示標註圖層" }).check();
     await expect(annotation).toBeVisible();
+    await enterEditMode(page);
+    await expect(annotation).toBeVisible();
+    await expect(event).toBeVisible();
+    await expect(createTool).toBeVisible();
     await createTool.click();
     await expect(page.locator(".layer-popover")).toHaveCount(0);
     await expect(

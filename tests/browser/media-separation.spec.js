@@ -29,8 +29,10 @@ test("photos and GIF use separate readers; only confirmed project photos can ent
     await expect(reader.getByRole("button", { name: "照片（2）", exact: true })).toBeVisible();
     await expect(reader.getByRole("button", { name: "GIF動畫（1）", exact: true })).toBeVisible();
     await expect(reader.getByAltText("混合媒體・照片 1", {exact:true})).toBeVisible();
+    await expect(reader.locator(".reader-photo-pane img")).toHaveCount(1);
+    await reader.getByRole("button", { name: "下一張照片", exact: true }).click();
     await expect(reader.getByAltText("混合媒體・照片 2", {exact:true})).toBeVisible();
-    await expect(reader.locator(".reader-photo-pane img")).toHaveCount(2);
+    await expect(reader.locator(".reader-photo-pane img")).toHaveCount(1);
     await reader.getByRole("button", { name: "GIF動畫（1）", exact: true }).click();
     await expect(reader.getByAltText("混合媒體・GIF動畫 1", {exact:true})).toHaveAttribute("src", new RegExp(records[0].photos[1]));
     await expect(reader.locator(".reader-photo-pane")).toHaveCount(0);

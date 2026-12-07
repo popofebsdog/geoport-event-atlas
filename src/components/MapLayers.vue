@@ -14,6 +14,7 @@ import "../styles/map-context.css";
 const props = defineProps({
   modelValue: String,
   annotations: Boolean,
+  canAnnotate: { type: Boolean, default: true },
   annotationsOpen: Boolean,
   showAnnotations: Boolean,
   count: Number,
@@ -73,6 +74,7 @@ function togglePanel(name) {
   if (open.value) emit("open-panel");
 }
 function createAnnotation() {
+  if (!props.canAnnotate || props.disabled) return;
   open.value = "";
   emit("manage");
 }
@@ -133,7 +135,7 @@ onBeforeUnmount(() => {
         <AtlasIcon name="layers" /><span>圖層</span>
       </button>
       <button
-        v-if="annotations"
+        v-if="annotations && canAnnotate"
         class="map-tool-button"
         aria-label="建立標註"
         :aria-expanded="annotationsOpen"
@@ -316,7 +318,11 @@ onBeforeUnmount(() => {
               </tbody>
             </table>
             <p v-if="!features.length" class="layer-help">
-              尚無標註，可使用「建立標註」新增。
+              {{
+                canAnnotate
+                  ? "尚無標註，可使用「建立標註」新增。"
+                  : "尚無標註。"
+              }}
             </p>
           </section>
           <section

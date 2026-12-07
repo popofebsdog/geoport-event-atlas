@@ -171,3 +171,15 @@
     grid-row: 1;
   }
 }
+
+@media (max-width: 700px) {
+  /* 64px header + 80px project row + 44px filters + 8px margin. */
+  .project-workspace.has-reader {
+    height: calc(100dvh - 196px);
+    min-height: 0;
+    grid-template-rows: minmax(336px, 52%) minmax(280px, 1fr);
+  }
+  .project-workspace.has-reader.reader-expanded {
+    grid-template-rows: minmax(0, 1fr);
+  }
+}

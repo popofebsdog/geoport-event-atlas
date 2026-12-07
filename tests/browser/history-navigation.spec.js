@@ -1,3 +1,4 @@
+import { showHistoryEntries } from "./support/records";
 import { test, expect } from "@playwright/test";
 
 async function setup(page, emptyKind = "") {
@@ -71,19 +72,20 @@ test("event reading requires exiting the session before another history can be c
   page,
 }) => {
   await setup(page);
+  await showHistoryEntries(page);
   await page.getByRole("button", { name: "事件歷程", exact: true }).click();
   await expect(reader(page)).toBeVisible();
   await expect(main(page).getByRole("tab")).toHaveText(["事件時間軸2"]);
   await expect(
     page.getByRole("tab", { name: "現地調查", exact: true }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "返回全部資料", exact: true }).click();
+  await page.getByRole("button", { name: "返回導覽", exact: true }).click();
   await expect(reader(page)).toHaveCount(0);
   await expect(
-    main(page).getByRole("tab", { name: "全部", exact: true }),
+    main(page).getByRole("tab", { name: "事件時間軸", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   await expect(
-    main(page).getByRole("tab", { name: "全部", exact: true }),
+    main(page).getByRole("tab", { name: "事件時間軸", exact: true }),
   ).toBeFocused();
 });
 
@@ -92,6 +94,7 @@ test("investigation reading switches only its child category and closing preserv
 }) => {
   await setup(page);
   await main(page).getByRole("tab", { name: "研判成果", exact: true }).click();
+  await showHistoryEntries(page);
   await page.getByRole("button", { name: "調查歷程", exact: true }).click();
   await expect(
     reader(page).getByRole("heading", { name: "research紀錄4", exact: true }),
@@ -124,6 +127,7 @@ test("an empty investigation filter remains in its session until explicitly exit
 }) => {
   await setup(page, "simulation");
   await main(page).getByRole("tab", { name: "研判成果", exact: true }).click();
+  await showHistoryEntries(page);
   await page.getByRole("button", { name: "調查歷程", exact: true }).click();
   await expect(reader(page)).toBeVisible();
   await main(page)
@@ -134,9 +138,9 @@ test("an empty investigation filter remains in its session until explicitly exit
   await expect(
     page.getByRole("tab", { name: "事件時間軸", exact: true }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "返回全部資料", exact: true }).click();
+  await page.getByRole("button", { name: "返回導覽", exact: true }).click();
   await expect(
-    main(page).getByRole("tab", { name: "全部", exact: true }),
+    main(page).getByRole("tab", { name: "模擬與分析", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
 });
 
@@ -149,6 +153,7 @@ test("390px investigation browse and single-row reading stay within the viewport
 
   const workspace = await page.locator(".project-workspace").boundingBox();
   expect(workspace.y + workspace.height).toBeLessThanOrEqual(844);
+  await showHistoryEntries(page);
   await page.getByRole("button", { name: "調查歷程", exact: true }).click();
   await expect(reader(page)).toBeVisible();
   const bounds = await reader(page).boundingBox();
@@ -156,7 +161,7 @@ test("390px investigation browse and single-row reading stay within the viewport
   const nav = await page.locator(".history-session-nav").boundingBox();
   expect(nav.height).toBeLessThanOrEqual(44);
   await expect(
-    page.getByRole("button", { name: "返回全部資料", exact: true }),
+    page.getByRole("button", { name: "返回導覽", exact: true }),
   ).toBeInViewport();
   for (const control of [
     page.getByLabel("指北針", { exact: true }),

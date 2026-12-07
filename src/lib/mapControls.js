@@ -3,6 +3,8 @@ import L from "leaflet";
 export function createBaseLayers(map) {
   const basic = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
+    updateWhenZooming: true,
+    updateWhenIdle: true,
     attribution:
       '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   });
@@ -10,6 +12,8 @@ export function createBaseLayers(map) {
     "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
     {
       maxZoom: 19,
+      updateWhenZooming: true,
+      updateWhenIdle: true,
       attribution:
         'Source: <a href="https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer">Esri</a>, Vantor, Earthstar Geographics, GIS User Community',
     },
@@ -42,7 +46,7 @@ export function addZoomControls(map, onFit, label = "專案範圍") {
     .scale({
       position: "bottomleft",
       imperial: false,
-      maxWidth: 180,
+      maxWidth: 110,
       updateWhenIdle: false,
     })
     .addTo(map);

@@ -1,3 +1,4 @@
+import { enterEditMode } from "./support/records";
 import { readRecord, historyCard } from "./support/records";
 import { fillRecordDate } from "./support/forms";
 import { API_BASE, UI_ORIGIN } from "./support/api";
@@ -26,6 +27,7 @@ test("regions stay projects; station observations are coordinate-bearing events 
       page.getByRole("button", { name: "＋ 新增雨量站", exact: true }),
     ).toHaveCount(0);
     await page.locator(`[data-project-id="${project.id}"]`).click();
+    await enterEditMode(page);
     await page
       .getByRole("button", { name: "＋ 新增事件", exact: true })
       .click();
@@ -50,12 +52,15 @@ test("regions stay projects; station observations are coordinate-bearing events 
       .fill("https://den.ncdr.nat.gov.tw/");
     await page.getByRole("button", { name: "儲存並公開", exact: true }).click();
     const card = historyCard(page, "有座標的雨量站事件");
-    await expect(card).toContainText("24.91000, 121.44000");
+    await expect(card).toBeVisible();
     await expect(
       page.locator('.leaflet-marker-icon[title="事件：有座標的雨量站事件"]'),
     ).toBeVisible();
-    await readRecord(page, "有座標的雨量站事件");
-    await page.locator(".reader-event-info summary").click();
+    const reader = await readRecord(page, "有座標的雨量站事件");
+    await reader.locator(".reader-event-info summary").click();
+    await expect(reader.locator(".reader-record-meta")).toContainText(
+      "24.91000, 121.44000",
+    );
     await expect(
       page.getByText("資料來源：自建站現地調查", { exact: true }),
     ).toBeVisible();
@@ -77,6 +82,7 @@ test("regions stay projects; station observations are coordinate-bearing events 
     ).toHaveCount(0);
     await page.getByRole("button", { name: "清除篩選" }).click();
     await expect(card).toBeVisible();
+    await enterEditMode(page);
     await page
       .getByRole("button", { name: "地圖選點新增事件", exact: true })
       .click();

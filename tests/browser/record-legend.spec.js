@@ -8,9 +8,15 @@ import {
 import { readFile } from "node:fs/promises";
 import { RECORD_KINDS } from "../../shared/records.js";
 import { recordVisual } from "../../src/lib/timeline.js";
-import { readRecord, selectRecordKind } from "./support/records.js";
+import {
+  readRecord,
+  selectRecordKind,
+  enterEditMode,
+} from "./support/records.js";
 test.beforeEach(({ page }) => observeTerrain(page));
-test.afterEach(({ page }, testInfo) => finishTerrainObservation(page, testInfo));
+test.afterEach(({ page }, testInfo) =>
+  finishTerrainObservation(page, testInfo),
+);
 
 const image = await readFile(
   new URL("../fixtures/terrain-dem-fixture.png", import.meta.url),
@@ -188,7 +194,7 @@ test("mobile dark investigation Reader keeps its scoped category icons and exit 
   ).toHaveCount(3);
   await expect(tab(page, "event")).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "返回全部資料", exact: true }),
+    page.getByRole("button", { name: "返回導覽", exact: true }),
   ).toBeVisible();
   expect(
     await page.evaluate(
@@ -226,13 +232,9 @@ test("mobile event Reader keeps north, zoom, drawing and its scoped category ico
       .getByRole("tab"),
   ).toHaveCount(1);
   await expect(
-    page.getByRole("button", { name: "返回全部資料", exact: true }),
+    page.getByRole("button", { name: "返回導覽", exact: true }),
   ).toBeVisible();
-  for (const name of [
-    "3D 指北針：回正北方（保持傾角）",
-    "放大地形",
-    "建立標註",
-  ])
+  for (const name of ["3D 指北針：回正北方（保持傾角）", "放大地形"])
     await expect
       .poll(() => hittable(page.getByRole("button", { name, exact: true })))
       .toBe(true);
@@ -244,6 +246,18 @@ test("mobile event Reader keeps north, zoom, drawing and its scoped category ico
   await page.screenshot({
     path: testInfo.outputPath("tabs-icons-reader-mobile.png"),
   });
+  await expect(
+    page.getByRole("button", { name: "建立標註", exact: true }),
+  ).toHaveCount(0);
+  await enterEditMode(page);
+  await expect(
+    page.getByRole("dialog", { name: "事件網頁閱讀區", exact: true }),
+  ).toHaveCount(0);
+  await expect
+    .poll(() =>
+      hittable(page.getByRole("button", { name: "建立標註", exact: true })),
+    )
+    .toBe(true);
   await page.getByRole("button", { name: "建立標註", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "標點", exact: true }),

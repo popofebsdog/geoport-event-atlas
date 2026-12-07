@@ -146,9 +146,8 @@ test("real WebGL terrain uses DEM, keeps styled holes, selects records, synchron
   expect(detail.height).toBeGreaterThan(0);
   expect(detail.source.type).toBe("raster-dem");
   expect(detail.rings).toBe(2);
-  await expect(
-    page.getByRole("button", { name: "閱讀事件：現調測點", exact: true }),
-  ).toBeVisible();
+  await expect(page.locator(".maplibregl-popup")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "選取3D紀錄：現調測點", exact: true })).toHaveCount(1);
   await page
     .getByRole("button", { name: "選取3D紀錄：模擬結果", exact: true })
     .press("Enter");
@@ -186,18 +185,17 @@ test("real WebGL terrain uses DEM, keeps styled holes, selects records, synchron
     return { x: point.x, y: point.y };
   });
   await page.locator(".maplibregl-canvas").click({ position: sharedPoint });
-  await expect(
-    page.getByRole("button", { name: "閱讀事件：現調測點", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "閱讀事件：模擬結果", exact: true }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "閱讀事件：模擬結果", exact: true })
-    .click();
-  await expect
-    .poll(() => page.evaluate(() => window.selectedRecord))
-    .toBe("simulation");
+  await expect.poll(() => page.evaluate(() => window.selectedRecord)).toBe("survey");
+  await expect(page.locator(".maplibregl-popup")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "選取3D紀錄：現調測點", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "選取3D紀錄：模擬結果", exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "選取3D紀錄：模擬結果", exact: true }).press("Enter");
+  await expect.poll(() => page.evaluate(() => window.selectedRecord)).toBe("simulation");
+  // Clear only the observation: the real focused prop remains simulation.
+  await page.evaluate(() => { window.selectedRecord = ""; });
+  await page.locator(".maplibregl-canvas").click({ position: sharedPoint });
+  await expect.poll(() => page.evaluate(() => window.selectedRecord)).toBe("simulation");
+  await expect(page.locator(".maplibregl-popup")).toHaveCount(0);
   await page.evaluate(() => {
     window.terrainFixture.features.value = [];
     window.terrainFixture.baseMap.value = "basic";

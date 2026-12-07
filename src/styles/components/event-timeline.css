@@ -1,0 +1,48 @@
+.timeline-name-control {
+  display: table;
+  width: calc(100% - 40px);
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin: 0 20px;
+  font-size: 14px;
+}
+.name-checkbox-column {
+  width: 20px;
+}
+.timeline-name-control td {
+  height: 44px;
+  padding: 0;
+  vertical-align: middle;
+}
+.timeline-name-control td + td {
+  padding-left: 8px;
+}
+.timeline-name-control label {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+.timeline-name-control input {
+  display: block;
+  width: 20px;
+  max-width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+}
+.timeline-label small,
+.filter-summary,
+.filter-summary p > span,
+.filter-summary-conditions > span,
+.timeline-filters,
+.timeline-filters input,
+.timeline-management,
+.record-management > summary,
+.record-management-actions button {
+  font-size: 14px;
+  line-height: 20px;
+}
+.timeline-empty h3 {
+  font-size: 18px;
+  line-height: 26px;
+}

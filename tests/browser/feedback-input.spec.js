@@ -1,4 +1,11 @@
-import { readRecord, historyCard, selectRecordKind } from "./support/records";
+import {
+  readRecord,
+  historyCard,
+  selectRecordKind,
+  showRecordManagement,
+  enterEditMode,
+  goGuide,
+} from "./support/records";
 import { test, expect } from "@playwright/test";
 import { API_BASE, UI_ORIGIN } from "./support/api";
 const headers = {
@@ -19,6 +26,7 @@ test("date-only and undated investigation records save HTTP links and original a
     await page.route("**/tile.openstreetmap.org/**", (r) => r.abort());
     await page.route("**/services.arcgisonline.com/**", (r) => r.abort());
     await page.goto(`/#/projects/${project.id}`);
+    await enterEditMode(page);
     await page
       .getByRole("button", { name: "＋ 新增事件", exact: true })
       .click();
@@ -43,6 +51,7 @@ test("date-only and undated investigation records save HTTP links and original a
       .fill("local-development-only-not-for-production");
     await form.getByRole("button", { name: "儲存並公開", exact: true }).click();
     await expect(form).not.toBeVisible();
+    await goGuide(page);
     await selectRecordKind(page, "現地調查");
     const card = historyCard(page, "只有日期的現調");
     await expect(card).toContainText("2026/12/03");
@@ -56,10 +65,13 @@ test("date-only and undated investigation records save HTTP links and original a
     await reader
       .getByRole("button", { name: "GIF動畫（1）", exact: true })
       .click();
-    await expect(reader.getByAltText("只有日期的現調・GIF動畫 1")).toBeVisible();
+    await expect(
+      reader.getByAltText("只有日期的現調・GIF動畫 1"),
+    ).toBeVisible();
     await reader
       .getByRole("button", { name: "關閉事件網頁", exact: true })
       .click();
+    await showRecordManagement(page);
     await page
       .getByRole("button", { name: "紀錄操作：只有日期的現調", exact: true })
       .click();
@@ -74,6 +86,7 @@ test("date-only and undated investigation records save HTTP links and original a
     ).toHaveValue("");
     await form.getByLabel("日期（選填）", { exact: true }).fill("");
     await form.getByRole("button", { name: "儲存修改", exact: true }).click();
+    await goGuide(page);
     await expect(card).toContainText("無日期");
     await page.reload();
     await selectRecordKind(page, "現地調查");

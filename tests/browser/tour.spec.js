@@ -1,4 +1,4 @@
-import { readRecord } from "./support/records";
+import { readRecord, showHistoryEntries } from "./support/records";
 import { API_BASE, UI_ORIGIN } from "./support/api";
 import { test, expect } from "@playwright/test";
 const headers = {
@@ -229,12 +229,12 @@ test("mobile tour stays accessible, synchronizes passive history and resets on p
     await expect(
       page.locator(`[data-event-id="${events["現地複查"].id}"] .event-card`),
     ).toHaveClass(/chosen/);
-    await page.getByRole("button", { name: "地圖", exact: true }).click();
     const guide = page.getByRole("region", {
       name: "事件時間導覽",
       exact: true,
     });
     await expect(guide.getByText("第 2 / 3 筆", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "地圖", exact: true }).click();
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -250,6 +250,7 @@ test("mobile tour stays accessible, synchronizes passive history and resets on p
       .getByRole("button", { name: "所有地區專案", exact: true })
       .click();
     await page.locator(`[data-project-id="${project.id}"]`).click();
+    await showHistoryEntries(page);
     await expect(
       guide.getByRole("button", { name: "事件歷程", exact: true }),
     ).toBeVisible();

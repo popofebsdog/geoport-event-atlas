@@ -1,4 +1,9 @@
-import { readRecord, selectRecordKind } from "./support/records";
+import {
+  readRecord,
+  selectRecordKind,
+  showRecordManagement,
+  enterEditMode,
+} from "./support/records";
 import { test, expect } from "@playwright/test";
 const project = {
   id: "ux-project",
@@ -40,7 +45,8 @@ const tile = Buffer.from(
   "base64",
 );
 async function fixture(page, records = events) {
-  await page.clock.setFixedTime(new Date("2026-12-04T02:00:00Z"));
+  // Keep a reproducible date while Leaflet's Date.now-based flight advances.
+  await page.clock.setSystemTime(new Date("2026-12-04T02:00:00Z"));
   await page.route("https://**/*", (route) =>
     route.fulfill({ contentType: "image/png", body: tile }),
   );
@@ -340,6 +346,7 @@ test("history cards present information without opening the reader or moving foc
     0,
   );
   await expect(history).not.toContainText("查看紀錄");
+  await showRecordManagement(page);
   await expect(
     page.getByRole("button", { name: "紀錄操作：邊坡現況觀測", exact: true }),
   ).toBeVisible();
@@ -352,7 +359,11 @@ test("record forms and timeline use record kinds and dates without the legacy ev
   await page.locator(".timeline-filters > summary").click();
   await expect(page.getByLabel("事件類型", { exact: true })).toHaveCount(0);
   await expect(page.getByLabel("起日", { exact: true })).toBeVisible();
-  await expect(page.locator(".event-card .event-type-badge")).toHaveCount(0);
+  await expect(page.locator(".event-card .event-type-badge")).toHaveText([
+    "事件時間軸",
+    "事件時間軸",
+  ]);
+  await enterEditMode(page);
   await page.getByRole("button", { name: "＋ 新增事件", exact: true }).click();
   const form = page.locator("dialog[open]");
   await expect(form.getByLabel("事件類型", { exact: true })).toHaveCount(0);
@@ -369,6 +380,7 @@ for (const width of [1280, 390])
     await page.setViewportSize({ width, height: 900 });
     await fixture(page);
     await timeline(page);
+    await enterEditMode(page);
     await expect(
       page.getByRole("button", { name: "專案操作", exact: true }),
     ).toHaveCount(0);
@@ -500,6 +512,7 @@ test("no results and empty classes offer a clear next step without hiding filter
   await expect(empty).toBeVisible();
   await empty.getByRole("button", { name: "清除篩選", exact: true }).click();
   await expect(page.locator(".timeline .event-card")).toHaveCount(2);
+  await enterEditMode(page);
   await expect(
     page.getByRole("button", { name: "地圖選點新增事件", exact: true }),
   ).toBeVisible();
@@ -535,6 +548,7 @@ test("selection is labelled and record management remains keyboard accessible be
   const card = page.locator('[data-event-id="ux-one"] .event-card');
   await expect(card).toHaveAttribute("aria-current", "step");
   await expect(card.getByText("目前選取", { exact: true })).toBeVisible();
+  await showRecordManagement(page);
   const menu = page.getByRole("button", {
     name: "紀錄操作：邊坡現況觀測",
     exact: true,
@@ -605,6 +619,7 @@ test("390px light and dark workspaces have reachable 44px controls and no page o
       "background-color",
       mode === "dark" ? "rgb(31, 31, 31)" : "rgb(255, 255, 255)",
     );
+    await showRecordManagement(page);
     const menu = page.getByRole("button", {
       name: "紀錄操作：邊坡現況觀測",
       exact: true,
@@ -656,6 +671,7 @@ test("dark map control source notes remain readable against their panel", async 
 test("dark secondary delete actions remain readable", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   await fixture(page);
+  await showRecordManagement(page);
   await page
     .getByRole("button", { name: "紀錄操作：邊坡現況觀測", exact: true })
     .click();
@@ -683,7 +699,7 @@ test("dark secondary delete actions remain readable", async ({ page }) => {
 });
 
 for (const width of [1280, 390]) {
-  test(`${width}px filter summary remains visible while navigating a long timeline`, async ({
+  test(`${width}px manual rail scrolling remains passive and preserves the filter context`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 });
@@ -695,14 +711,44 @@ for (const width of [1280, 390]) {
       lat: 24.67 + index * 0.001,
       lng: 121.41 + index * 0.001,
     }));
+    const writes = [];
+    page.on("request", (request) => {
+      if (
+        request.url().includes("/api/") &&
+        !["GET", "OPTIONS"].includes(request.method())
+      )
+        writes.push(request.url());
+    });
     await fixture(page, records);
     await timeline(page);
     const panel = page.locator(".timeline-panel");
-    await page.getByRole("button", { name: "捲動導覽", exact: true }).click();
-    await page.locator('[data-event-id="ux-long-7"]').scrollIntoViewIfNeeded();
+    await expect(
+      page.getByRole("button", { name: "捲動導覽", exact: true }),
+    ).toHaveCount(0);
+    const mapTab = page.getByRole("button", { name: "地圖", exact: true });
+    if (await mapTab.isVisible()) await mapTab.click();
+    await expect(page.locator(".history-track .event-card")).toHaveCount(8);
+    const markerStyle = await page
+      .locator("#map .leaflet-marker-icon")
+      .first()
+      .getAttribute("style");
+    const track = page.locator(".history-track");
+    await track.focus();
+    await page.keyboard.press("End");
     await expect
-      .poll(() => panel.evaluate((node) => node.scrollTop))
+      .poll(() => track.evaluate((node) => node.scrollLeft))
       .toBeGreaterThan(300);
+    await expect(
+      page.locator("#map .leaflet-marker-icon").first(),
+    ).toHaveAttribute("style", markerStyle);
+    await expect(page.locator(".history-track .event-card.chosen")).toHaveCount(
+      0,
+    );
+    await expect(
+      page.getByRole("dialog", { name: "事件網頁閱讀區", exact: true }),
+    ).toHaveCount(0);
+    expect(writes).toEqual([]);
+    await timeline(page);
     await expect
       .poll(async () => {
         const summary = await page
@@ -733,8 +779,15 @@ test("clearing persistent filters returns keyboard focus to a visible field", as
   await page.locator(".timeline-filters > summary").click();
   await page.getByLabel("起日", { exact: true }).fill("2026-12-03");
   await page.locator(".timeline-filters > summary").click();
-  await page.getByRole("button", { name: "捲動導覽", exact: true }).click();
-  await page.locator('[data-event-id="ux-clear-7"]').scrollIntoViewIfNeeded();
+  await expect(
+    page.getByRole("button", { name: "捲動導覽", exact: true }),
+  ).toHaveCount(0);
+  const track = page.locator(".history-track");
+  await track.focus();
+  await page.keyboard.press("End");
+  await expect
+    .poll(() => track.evaluate((node) => node.scrollLeft))
+    .toBeGreaterThan(0);
   await page
     .getByRole("region", { name: "篩選摘要", exact: true })
     .getByRole("button", { name: "清除篩選", exact: true })

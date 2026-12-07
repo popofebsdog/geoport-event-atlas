@@ -1,4 +1,10 @@
-import { readRecord, historyCard } from "./support/records";
+import {
+  readRecord,
+  historyCard,
+  showRecordManagement,
+  enterEditMode,
+  goGuide,
+} from "./support/records";
 import { fillRecordDate } from "./support/forms";
 import { API_BASE, UI_ORIGIN } from "./support/api";
 import { test, expect } from "@playwright/test";
@@ -21,6 +27,7 @@ test("upload photo without URL, view it, edit and remove it on desktop and mobil
     await page.route("**/services.arcgisonline.com/**", (r) => r.abort());
     await page.goto("/");
     await page.locator(`[data-project-id="${project.id}"]`).click();
+    await enterEditMode(page);
     await page
       .getByRole("button", { name: "＋ 新增事件", exact: true })
       .click();
@@ -49,6 +56,7 @@ test("upload photo without URL, view it, edit and remove it on desktop and mobil
       .getByLabel("管理員金鑰", { exact: true })
       .fill("local-development-only-not-for-production");
     await page.getByRole("button", { name: "儲存並公開", exact: true }).click();
+    await goGuide(page);
     await expect(
       page.getByRole("heading", { name: "梅花颱風強降雨" }),
     ).toBeVisible();
@@ -63,7 +71,7 @@ test("upload photo without URL, view it, edit and remove it on desktop and mobil
     await expect(photo).toBeVisible();
     await page.screenshot({ path: "test-results/photos-mobile.png" });
     await page.getByRole("button", { name: "關閉事件網頁" }).click();
-    await page.getByRole("button", { name: "時間軸", exact: true }).click();
+    await showRecordManagement(page);
     await page
       .getByRole("button", { name: "紀錄操作：梅花颱風強降雨", exact: true })
       .click();
@@ -73,7 +81,10 @@ test("upload photo without URL, view it, edit and remove it on desktop and mobil
     await expect(page.getByAltText("照片 1 預覽")).toBeVisible();
     await page.getByRole("button", { name: "移除照片 1" }).click();
     await page.getByRole("button", { name: "儲存修改", exact: true }).click();
-    await expect(historyCard(page, "梅花颱風強降雨")).not.toContainText("1 張照片");
+    await goGuide(page);
+    await expect(historyCard(page, "梅花颱風強降雨")).not.toContainText(
+      "1 張照片",
+    );
   } finally {
     await fetch(`${API_BASE}/api/projects/${project.id}`, {
       method: "DELETE",

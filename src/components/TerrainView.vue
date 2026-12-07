@@ -23,7 +23,6 @@ const canvas = ref(null),
   state = ref("loading");
 let scene,
   library,
-  popup,
   observer,
   timer,
   disposed = false,
@@ -37,8 +36,6 @@ function disposeScene() {
   clearTimeout(timer);
   observer?.disconnect();
   props.map.off("moveend", fromLeaflet);
-  popup?.remove();
-  popup = null;
   if (scene) {
     const current = scene;
     scene = null;
@@ -86,28 +83,6 @@ function toLeaflet() {
     syncing = false;
   }
 }
-function showRecords(events, coordinates) {
-  popup?.remove();
-  if (!scene || !events.length) return;
-  const content = document.createElement("div");
-  for (const event of events) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "terrain-record-link";
-    button.textContent = event.title;
-    button.setAttribute("aria-label", `閱讀事件：${event.title}`);
-    button.addEventListener("click", () => emit("select", event));
-    content.append(button);
-  }
-  popup = new library.Popup({
-    closeButton: false,
-    closeOnClick: false,
-    offset: 18,
-  })
-    .setLngLat(coordinates)
-    .setDOMContent(content)
-    .addTo(scene);
-}
 function syncData() {
   if (!scene || !loaded) return;
   const records = terrainRecords(
@@ -116,15 +91,7 @@ function syncData() {
     props.focusedEventId,
   );
   updateTerrainLayers(scene, records, terrainAnnotations(props.features));
-  const record = records.features.find(
-      (feature) => feature.properties.id === props.focusedEventId,
-    ),
-    selected = props.events.find((event) => event.id === props.focusedEventId);
-  if (record && selected) showRecords([selected], record.geometry.coordinates);
-  else {
-    popup?.remove();
-    popup = null;
-  }
+
 }
 function checkReady() {
   if (!scene || !loaded || state.value !== "loading") return;
@@ -216,9 +183,8 @@ onMounted(async () => {
             event.features.map((feature) => feature.properties.id),
           ),
           rows = props.events.filter((row) => ids.has(row.id));
-        if (rows.length === 1) emit("select", rows[0]);
-        else if (rows.length)
-          showRecords(rows, event.features[0].geometry.coordinates);
+        const selected = rows.find((row) => row.id === props.focusedEventId) || rows[0];
+        if (selected) emit("select", selected);
       });
     });
     observer = new ResizeObserver(() => scene?.resize());

@@ -295,6 +295,8 @@ export function useMapLayers() {
       opacity: state.opacity,
       attribution: state.attribution,
       maxZoom: 19,
+      updateWhenZooming: false,
+      updateWhenIdle: true,
       crossOrigin: false,
     };
     if (type === "wms")

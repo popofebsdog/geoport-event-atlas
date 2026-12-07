@@ -28,35 +28,28 @@ async function mapHarness(page) {
   await expect.poll(() => page.evaluate(() => !!window.harness)).toBe(true);
 }
 
-test("focused names, hover names, shared popup choices and explicit all names", async ({
-  page,
-}) => {
+test("default names stay on hover, shared points prefer focused records, and all names remain explicit", async ({ page }) => {
   await mapHarness(page);
-  await expect(page.locator(".leaflet-tooltip .map-label-link")).toHaveCount(1);
-  await expect(page.locator(".leaflet-tooltip .map-label-link")).toHaveText(
-    "1. 第一筆事件",
-  );
+  await expect(page.locator(".leaflet-tooltip")).toHaveCount(0);
   await page.getByTitle("事件群組：2 筆", { exact: true }).click();
-  await page
-    .locator(".leaflet-popup")
-    .getByRole("button", { name: "閱讀事件：共用調查", exact: true })
-    .click();
-  await expect
-    .poll(() => page.evaluate(() => window.harness.picked))
-    .toEqual([2]);
-  await page
-    .getByRole("checkbox", { name: "顯示所有名稱", exact: true })
-    .check();
+  await expect.poll(() => page.evaluate(() => window.harness.picked)).toEqual([1]);
+  await expect(page.locator(".leaflet-popup")).toHaveCount(0);
+  await page.mouse.move(1000, 800);
+  await expect(page.locator(".leaflet-tooltip")).toHaveCount(0);
+  await page.evaluate(() => { window.harness.focusedEventId.value = 2; });
+  await page.getByTitle("事件群組：2 筆", { exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.harness.picked)).toEqual([1, 2]);
+  await page.evaluate(() => { window.harness.focusedEventId.value = 3; });
+  await page.getByTitle("事件群組：2 筆", { exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.harness.picked)).toEqual([1, 2, 1]);
+  await page.getByRole("checkbox", { name: "顯示所有名稱", exact: true }).check();
   await expect(page.locator(".leaflet-tooltip .map-label-link")).toHaveCount(4);
-  await page
-    .getByRole("checkbox", { name: "顯示所有名稱", exact: true })
-    .uncheck();
-  await expect(page.locator(".leaflet-tooltip .map-label-link")).toHaveCount(1);
+  await page.getByRole("checkbox", { name: "顯示所有名稱", exact: true }).uncheck();
+  await page.mouse.move(1000, 800);
+  await expect(page.locator(".leaflet-tooltip")).toHaveCount(0);
   await page.getByTitle("事件：獨立模擬", { exact: true }).hover();
-  await expect(page.locator(".leaflet-tooltip")).toContainText([
-    "共用調查",
-    "獨立模擬",
-  ]);
+  await expect(page.locator(".leaflet-tooltip")).toHaveCount(1);
+  await expect(page.locator(".leaflet-tooltip")).toContainText("獨立模擬");
 });
 
 test("record shapes, north indicator, fractional zoom and destruction are real map behavior", async ({
@@ -213,5 +206,30 @@ test("viewport legend ignores late replies, exposes empty/error/retry and stops 
   } finally {
     releaseFirst();
     await Promise.all(pending.map((route) => route.abort().catch(() => {})));
+  }
+});
+
+
+test("native Leaflet zoom controls retain readable light and dark contrast including hover", async ({ page }) => {
+  await mapHarness(page);
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
+    for (const name of ["Zoom in", "Zoom out"]) {
+      const control = page.getByRole("button", { name, exact: true });
+      for (const hovered of [false, true]) {
+        if (hovered) await control.hover(); else await page.mouse.move(1000, 800);
+        const detail = await control.evaluate((node) => {
+          const style = getComputedStyle(node);
+          const luminance = (value) => {
+            const rgb = value.match(/\d+(?:\.\d+)?/g).slice(0, 3).map(Number).map((n) => n / 255).map((n) => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4);
+            return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+          };
+          const a = luminance(style.color), b = luminance(style.backgroundColor);
+          return { color: style.color, background: style.backgroundColor, contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
+        });
+        console.log("ZOOM CONTROL CONTRAST", theme, name, hovered, detail);
+        expect(detail.contrast).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   }
 });

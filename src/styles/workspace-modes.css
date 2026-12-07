@@ -1,0 +1,47 @@
+@layer components {
+  .workspace-mode-control {
+    display: flex;
+    flex: none;
+    gap: 4px;
+    padding: 2px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+  }
+  .workspace-mode-control button {
+    min-height: 44px;
+    font-size: 14px;
+    line-height: 20px;
+    white-space: nowrap;
+    border: 0;
+    border-radius: 8px;
+    color: var(--muted);
+    background: transparent;
+  }
+  .workspace-mode-control button[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 600;
+  }
+  @media (max-width: 700px) {
+    .workspace-mode-control {
+      padding: 0;
+      gap: 0;
+    }
+    .workspace-mode-control button {
+      padding: 8px;
+    }
+    .project-nav {
+      gap: 8px;
+    }
+    .mobile-workspace-tabs button.primary {
+      color: var(--accent);
+      font-weight: 600;
+    }
+  }
+}
+
+.project-management-options button {
+  font-size: 14px;
+  line-height: 20px;
+}

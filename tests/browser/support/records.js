@@ -13,7 +13,7 @@ export async function selectRecordKind(page, label) {
     .getByRole("tab", { name: requested, exact: true });
   if (!(await target.isVisible())) {
     const exit = page.getByRole("button", {
-      name: "返回全部資料",
+      name: "返回導覽",
       exact: true,
     });
     if (await exit.isVisible()) await exit.click();
@@ -23,6 +23,7 @@ export async function selectRecordKind(page, label) {
 
 // Follow the same tour controls a reader uses; history cards are passive.
 export async function readRecord(page, title) {
+  await goGuide(page);
   const titles = () =>
     page.locator(".timeline .event-card h3").evaluateAll((nodes) =>
       nodes.map((node) => {
@@ -45,13 +46,13 @@ export async function readRecord(page, title) {
       /record-kind-(event|survey|simulation|research)/,
     )?.[1];
     await selectRecordKind(page, kindLabels[kind]);
-    const mapTab = page.getByRole("button", { name: "地圖", exact: true });
-    if (await mapTab.isVisible()) await mapTab.click();
+    await showHistoryEntries(page);
     await page
       .getByRole("button", { name: /^(?:事件|調查)歷程$/ })
       .and(page.locator(".event-tour-actions > .primary"))
       .click();
     await expect(reader).toBeVisible();
+    await expect(reader.locator("header h2")).toBeVisible();
   }
   const order = await titles();
   for (let step = 0; step < order.length; step++) {
@@ -76,4 +77,34 @@ export function historyCard(page, title) {
     exact: true,
     includeHidden: true,
   });
+}
+
+export async function showRecordManagement(page) {
+  await enterEditMode(page);
+  const info = page.getByRole("button", { name: /^(時間軸|資料清單)$/ });
+  if (await info.isVisible()) await info.click();
+  const panel = page.locator(".timeline-management");
+  if (!(await panel.evaluate((node) => node.open)))
+    await panel.locator(":scope > summary").click();
+}
+
+async function chooseWorkspaceMode(page, name) {
+  const button = page
+    .getByRole("group", { name: "專案模式", exact: true })
+    .getByRole("button", { name, exact: true });
+  if ((await button.getAttribute("aria-pressed")) !== "true")
+    await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+}
+export async function enterEditMode(page) {
+  await chooseWorkspaceMode(page, "新增模式");
+}
+export async function goGuide(page) {
+  await chooseWorkspaceMode(page, "導覽模式");
+}
+
+export async function showHistoryEntries(page) {
+  await goGuide(page);
+  const info = page.getByRole("button", { name: /^(時間軸|資料清單)$/ });
+  if (await info.isVisible()) await info.click();
 }

@@ -8,7 +8,7 @@ import {
   finishTerrainObservation,
 } from "./support/terrain.js";
 import { API_BASE, UI_ORIGIN } from "./support/api";
-import { readRecord, selectRecordKind } from "./support/records.js";
+import { readRecord, selectRecordKind, enterEditMode } from "./support/records.js";
 test.beforeEach(({ page }) => observeTerrain(page));
 test.afterEach(({ page }, testInfo) => finishTerrainObservation(page, testInfo));
 
@@ -51,7 +51,8 @@ test("the real application enters the 3D view and can recover to 2D when WebGL i
       page.getByRole("region", { name: "3D 地形", exact: true }),
     ).toHaveCount(0);
     await expect(page.locator("#map")).toBeVisible();
-    await page.getByRole("button", { name: "建立標註", exact: true }).click();
+    await enterEditMode(page);
+  await page.getByRole("button", { name: "建立標註", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "標點", exact: true }),
     ).toBeVisible();
@@ -266,7 +267,7 @@ test("live basemap stays painted after dark Reader and repeated desktop/mobile 3
         new RegExp(`\\b${name}\\b`),
       );
     await page
-      .getByRole("button", { name: "返回全部資料", exact: true })
+      .getByRole("button", { name: "返回導覽", exact: true })
       .click();
     await page.setViewportSize({ width: 390, height: 844 });
     for (let cycle = 0; cycle < 2; cycle++) {
@@ -545,6 +546,9 @@ terrainTest("real App 3D keeps record and annotation geometry, themes and Reader
   await expect(
     page.getByRole("dialog", { name: "事件網頁閱讀區", exact: true }),
   ).toBeVisible();
+  const committedReader = page.getByRole("dialog", { name: "事件網頁閱讀區", exact: true });
+  await expect(committedReader.locator("header h2")).toHaveText("地形事件甲");
+  await expect(committedReader).toHaveAttribute("aria-busy", "false");
   await expect
     .poll(() => annotationIds(page))
     .toEqual([data.features[0].id, data.features[1].id].sort());
@@ -562,9 +566,9 @@ terrainTest("real App 3D keeps record and annotation geometry, themes and Reader
   await page.screenshot({
     path: testInfo.outputPath("terrain-main-reader-desktop.png"),
   });
-  await page.getByRole("button", { name: "返回全部資料", exact: true }).click();
+  await page.getByRole("button", { name: "返回導覽", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "事件網頁閱讀區", exact: true })).toHaveCount(0);
-  await expect.poll(() => recordIds(page)).toEqual(data.events.map((row) => row.id).sort());
+  await expect.poll(() => recordIds(page)).toEqual(data.events.slice(0, 2).map((row) => row.id).sort());
   await waitForTerrainIdle(page);
   expect(errors).toEqual([]);
 });
@@ -698,6 +702,7 @@ terrainTest("mobile real App 3D restores painted 2D, external layers and drawing
   await expect(
     page.getByRole("checkbox", { name: "顯示地質圖圖層", exact: true }),
   ).toBeChecked();
+  await enterEditMode(page);
   await page.getByRole("button", { name: "建立標註", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "標點", exact: true }),

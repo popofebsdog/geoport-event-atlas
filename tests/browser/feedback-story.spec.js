@@ -109,74 +109,114 @@ test("project photos compare in a common canvas with a reveal slider and reversi
     });
   }
 });
-test("scroll guide focuses visible records only while explicitly enabled and can be stopped", async ({
-  page,
-  request,
-}) => {
-  const { project, events } = await seed(request, 5);
-  try {
-    await setup(page, project);
-    const toggle = page.getByRole("button", { name: "捲動導覽", exact: true });
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
-    const card = page.locator(`[data-event-id="${events[3].id}"] .event-card`);
-    await card.scrollIntoViewIfNeeded();
-    await expect(card).toHaveClass(/chosen/);
-    await expect(page.locator(".event-pin.focused")).toHaveCount(1);
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
-    await page
-      .locator(`[data-event-id="${events[0].id}"]`)
-      .scrollIntoViewIfNeeded();
-    await expect(card).toHaveClass(/chosen/);
-    await readRecord(page, "圖資紀錄 4");
-    await page
-      .getByRole("dialog", { name: "事件網頁閱讀區", exact: true })
-      .getByRole("button", { name: "上一筆事件", exact: true })
-      .click();
-    await expect(
-      page.locator(`[data-event-id="${events[2].id}"] .event-card`),
-    ).toHaveClass(/chosen/);
-  } finally {
-    await fetch(`${API_BASE}/api/projects/${project.id}`, {
-      method: "DELETE",
-      headers,
+async function observeProjectCamera(page) {
+  const source = await (
+    await page.request.get("/src/composables/useProjectMap.js")
+  ).text();
+  const leaflet = source.match(/from ["']([^"']*\/leaflet\.js[^"']*)["']/)[1];
+  await page.route("**/src/main.js*", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      body:
+        `import __L from '${leaflet}';const __setView=__L.Map.prototype.setView;__L.Map.prototype.setView=function(...args){if(this.getContainer().id==='map')window.storyMap=this;return __setView.apply(this,args)};\n` +
+        (await response.text()),
     });
-  }
-});
+  });
+}
+const camera = (page) =>
+  page.evaluate(() => ({
+    center: window.storyMap.getCenter(),
+    zoom: window.storyMap.getZoom(),
+  }));
+const painted = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
 
-test("mobile scroll guide keeps the list under user control and resets when changing record views", async ({
-  page,
-  request,
-}) => {
-  const { project, events } = await seed(request, 5);
-  try {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await setup(page, project);
-    const timelineTab = page.getByRole("button", {
-      name: "時間軸",
-      exact: true,
-    });
-    await timelineTab.click();
-    const toggle = page.getByRole("button", { name: "捲動導覽", exact: true });
-    await toggle.click();
-    const card = page.locator(`[data-event-id="${events[3].id}"] .event-card`);
-    await card.scrollIntoViewIfNeeded();
-    await expect(card).toHaveClass(/chosen/);
-    await expect(timelineTab).toHaveAttribute("aria-pressed", "true");
-    const panel = page.locator(".timeline-panel"),
-      top = await panel.evaluate((el) => el.scrollTop);
-    await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBe(top);
-    await selectRecordKind(page, "現地調查");
-    await selectRecordKind(page, "事件時間軸");
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
-    await expect(page.locator(".event-card.chosen")).toHaveCount(0);
-    const saved = await request
-      .get(`${API_BASE}/api/projects/${project.id}/events`)
-      .then((r) => r.json());
-    expect(saved.items).toHaveLength(5);
-  } finally {
-    await request.delete(`${API_BASE}/api/projects/${project.id}`, { headers });
-  }
-});
+for (const mobile of [false, true])
+  test(`${mobile ? "mobile" : "desktop"} manual horizontal history browsing never selects, moves the map or writes public records`, async ({
+    page,
+    request,
+  }) => {
+    const { project, events } = await seed(request, 5);
+    const writes = [];
+    try {
+      if (mobile) await page.setViewportSize({ width: 390, height: 844 });
+      await observeProjectCamera(page);
+      await setup(page, project);
+      await expect(page.locator(".history-track .event-card")).toHaveCount(5);
+      if (mobile)
+        await page.getByRole("button", { name: "時間軸", exact: true }).click();
+      await expect(
+        page.getByRole("button", { name: "捲動導覽", exact: true }),
+      ).toHaveCount(0);
+      if (mobile)
+        await page.getByRole("button", { name: "地圖", exact: true }).click();
+      await painted(page);
+      page.on("request", (req) => {
+        if (
+          req.url().startsWith(API_BASE + "/api/") &&
+          !["GET", "HEAD", "OPTIONS"].includes(req.method())
+        )
+          writes.push(req.url());
+      });
+      const before = await camera(page);
+      await page
+        .locator(`[data-event-id="${events[3].id}"] .event-card`)
+        .evaluate((node) =>
+          node.scrollIntoView({
+            inline: "center",
+            block: "nearest",
+            behavior: "instant",
+          }),
+        );
+      await expect
+        .poll(() =>
+          page.locator(".history-track").evaluate((node) => node.scrollLeft),
+        )
+        .toBeGreaterThan(0);
+      await painted(page);
+      expect(await camera(page)).toEqual(before);
+      await expect(page.locator(".event-card.chosen")).toHaveCount(0);
+      await expect(page.locator(".event-pin.focused")).toHaveCount(0);
+      await expect(
+        page.getByRole("dialog", { name: "事件網頁閱讀區", exact: true }),
+      ).toHaveCount(0);
+      if (mobile) {
+        await expect(
+          page.getByRole("button", { name: "地圖", exact: true }),
+        ).toHaveAttribute("aria-pressed", "true");
+        await selectRecordKind(page, "現地調查");
+        await selectRecordKind(page, "事件時間軸");
+        await expect(page.locator(".event-card.chosen")).toHaveCount(0);
+      } else {
+        const reader = await readRecord(page, "圖資紀錄 4");
+        await reader
+          .getByRole("button", { name: "上一筆事件", exact: true })
+          .click();
+        await expect(
+          reader.getByRole("heading", { name: "圖資紀錄 3", exact: true }),
+        ).toBeVisible();
+        await expect(reader.locator("header time")).toContainText("2026/12/03");
+        await expect(
+          page.locator(`[data-event-id="${events[2].id}"] .event-card`),
+        ).toHaveClass(/chosen/);
+      }
+      const saved = await request
+        .get(`${API_BASE}/api/projects/${project.id}/events`)
+        .then((response) => response.json());
+      expect(saved.items).toHaveLength(5);
+      expect(saved.items.map((row) => row.id).sort()).toEqual(
+        events.map((row) => row.id).sort(),
+      );
+      expect(writes).toEqual([]);
+    } finally {
+      await request.delete(`${API_BASE}/api/projects/${project.id}`, {
+        headers,
+      });
+    }
+  });

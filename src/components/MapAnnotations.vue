@@ -61,6 +61,7 @@ const panel = ref(null),
 const pending = ref([]),
   failure = ref(""),
   busy = ref(false),
+  importBusy = ref(false),
   token = ref(""),
   challengeKey = ref(0),
   action = ref(""),
@@ -83,7 +84,7 @@ let layer,
   fileVersion = 0,
   disposed = false;
 function syncInteraction() {
-  emit("drawing-change", !!drawing.value || modalOpen.value);
+  emit("drawing-change", !!drawing.value || modalOpen.value || importBusy.value);
 }
 function dashArray(style) {
   return style.lineStyle === "dash"
@@ -302,12 +303,14 @@ function finish() {
   }
 }
 async function importFile(event) {
+  const file = event.target.files[0];
+  if (!file) return;
   failure.value = "";
   const version = ++fileVersion,
     projectId = props.projectId;
+  importBusy.value = true;
+  syncInteraction();
   try {
-    const file = event.target.files[0];
-    if (!file) return;
     const extension = file.name.split(".").at(-1).toLowerCase();
     if (!["kml", "kmz"].includes(extension))
       throw new Error("請選擇 KML 或 KMZ 檔案");
@@ -326,7 +329,11 @@ async function importFile(event) {
   } catch (e) {
     if (!disposed && version === fileVersion) failure.value = e.message;
   } finally {
-    event.target.value = "";
+    if (!disposed && version === fileVersion) {
+      importBusy.value = false;
+      event.target.value = "";
+      syncInteraction();
+    }
   }
 }
 async function save() {
@@ -464,6 +471,8 @@ watch(
 watch(
   () => props.projectId,
   () => {
+    fileVersion++;
+    importBusy.value = false;
     dialog.value?.close();
     actionDialog.value?.close();
     closed();
@@ -508,7 +517,7 @@ onBeforeUnmount(() => {
             type="file"
             accept=".kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz"
             @change="importFile"
-            :disabled="!!drawing || busy"
+            :disabled="!!drawing || busy || importBusy"
         /></label>
       </div>
       <p v-if="!drawing" class="annotation-hint">

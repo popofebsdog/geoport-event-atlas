@@ -125,9 +125,7 @@ export function useProjectMap({
           (group.events.length > 9 ? "+" : "")
         : order.get(primary.id);
       pin.append(number);
-      const permanentEvents = showAllNames.value
-        ? group.events
-        : group.events.filter((event) => event.id === focusedEventId.value);
+      const permanentEvents = showAllNames.value ? group.events : [];
       const permanent = permanentEvents.length > 0;
       const marker = L.marker([group.lat, group.lng], {
         interactive: !annotationDrawing.value,
@@ -161,12 +159,7 @@ export function useProjectMap({
         if (permanent) marker.setTooltipContent(labelFor(permanentEvents));
         else marker.closeTooltip();
       });
-      if (shared) {
-        marker.bindPopup(labelFor(group.events), {
-          className: "event-group-popup",
-          maxWidth: 300,
-        });
-      } else marker.on("click", () => onEvent(primary));
+      marker.on("click", () => onEvent(primary));
     }
   }
 
@@ -203,7 +196,7 @@ export function useProjectMap({
         entries[0].contentRect.width > 0 &&
         entries[0].contentRect.height > 0
       )
-        instance.invalidateSize({ pan: false });
+        instance.invalidateSize({ animate: false });
     });
     observer.observe(map.getContainer());
     paint();
@@ -219,7 +212,6 @@ export function useProjectMap({
     layers.detach();
     markers?.eachLayer((marker) => {
       marker.unbindTooltip();
-      marker.unbindPopup();
     });
     instance?.off("zoomanim", zoomTransition);
     instance?.off("zoomend", zoomFinished);
@@ -235,6 +227,7 @@ export function useProjectMap({
   watch(
     [
       selectedId,
+      selected,
       visibleEvents,
       annotationDrawing,
       focusedEventId,

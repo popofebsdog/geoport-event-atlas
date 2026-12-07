@@ -63,8 +63,7 @@
   padding: 0.5rem;
   background: var(--surface, #fff);
 }
-.terrain-keyboard-records button,
-:deep(.terrain-record-link) {
+.terrain-keyboard-records button {
   min-height: 2.75rem;
   display: block;
   border: 0;
@@ -76,10 +75,6 @@
 :deep(.maplibregl-ctrl-group button) {
   width: 2.75rem;
   height: 2.75rem;
-}
-:deep(.maplibregl-popup-content) {
-  padding: 0.25rem;
-  border-radius: 0.5rem;
 }
 
 /* Expanded attribution keeps the left navigation controls reachable on phones. */

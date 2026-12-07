@@ -39,19 +39,6 @@
 .event-pin[data-record-kind].shared {
   line-height: 32px;
 }
-.event-group-popup .map-label-link {
-  display: block;
-  min-height: 44px;
-  width: 100%;
-  border: 0;
-  background: transparent;
-  text-align: left;
-  color: #1f2937;
-  padding: 8px;
-}
-.event-group-popup .map-label-link:hover {
-  background: #eff6ff;
-}
 .map-north-control {
   display: flex;
   flex-direction: column;
@@ -158,4 +145,10 @@
     bottom: 48px;
     margin: 0;
   }
+}
+
+/* Leaflet and theme rules must use the same foreground/background pair. */
+.leaflet-control-zoom.leaflet-bar a:not(.leaflet-disabled) {
+  background: var(--surface, #fff);
+  color: var(--ink, #202124);
 }

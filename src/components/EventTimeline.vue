@@ -1,11 +1,10 @@
 <script setup>
-import { ref, nextTick } from "vue";
+import { ref, nextTick, useId } from "vue";
 import { useWorkspace } from "../composables/workspaceContext";
-import { recordVisual } from "../lib/timeline";
 import { RECORD_KINDS } from "../../shared/records";
-import { splitStoredMedia } from "../../shared/photo-media";
 const {
   kindEvents,
+  workspaceMode,
   activeRecordKind,
   visibleEvents,
   hasFilters,
@@ -14,28 +13,14 @@ const {
   filterFrom,
   filterTo,
   mapMode,
-  focusedEventId,
-  selected,
-  dateFormat,
   pickEvent,
   editRecord,
   askDelete,
   openForm,
-  scrollGuideEnabled,
-  toggleScrollGuide,
 } = useWorkspace();
+const namesId = useId();
 const filtersPanel = ref(null),
   fromInput = ref(null);
-function mediaSummary(record) {
-  const { photos, animations, unknown } = splitStoredMedia(record);
-  return [
-    photos.length ? `${photos.length} 張照片` : "",
-    animations.length ? `${animations.length} 個 GIF` : "",
-    unknown.length ? `${unknown.length} 個未知媒體` : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
 async function clearFilters() {
   filterCategory.value = "";
   filterFrom.value = "";
@@ -85,25 +70,27 @@ function closeOperations(event) {
           </button>
         </div>
       </section>
-      <label class="timeline-name-control"
-        ><input
-          type="checkbox"
-          aria-label="顯示所有名稱"
-          v-model="showAllNames"
-        />顯示所有紀錄名稱</label
-      >
-      <div class="timeline-guide-control">
-        <button
-          type="button"
-          aria-label="捲動導覽"
-          :aria-pressed="scrollGuideEnabled"
-          @click="toggleScrollGuide"
-        >
-          {{ scrollGuideEnabled ? "停用捲動導覽" : "啟用捲動導覽" }}</button
-        ><small>開啟後，捲動清單會同步聚焦地圖。</small>
-      </div>
+      <table class="timeline-name-control" aria-label="紀錄名稱顯示設定">
+        <colgroup>
+          <col class="name-checkbox-column" />
+          <col />
+        </colgroup>
+        <tbody>
+          <tr>
+            <td>
+              <input
+                :id="`${namesId}-names`"
+                type="checkbox"
+                aria-label="顯示所有名稱"
+                v-model="showAllNames"
+              />
+            </td>
+            <td><label :for="`${namesId}-names`">顯示所有紀錄名稱</label></td>
+          </tr>
+        </tbody>
+      </table>
     </div>
-    <div class="event-pick-container">
+    <div v-if="workspaceMode === 'edit'" class="event-pick-container">
       <button class="map-pick-action" @click="pickEvent">
         {{
           mapMode === "event"
@@ -134,46 +121,14 @@ function closeOperations(event) {
         起日不可晚於迄日
       </p>
     </details>
-    <ol class="timeline">
-      <li
-        v-for="(event, index) in visibleEvents"
-        :key="event.id"
-        :data-event-id="event.id"
-      >
-        <article
-          class="event-card"
-          :aria-label="event.title"
-          tabindex="-1"
-          :class="[
-            { chosen: focusedEventId === event.id },
-            'record-kind-' + recordVisual(event).kind,
-          ]"
-          :style="{ '--record-color': recordVisual(event).color }"
-          :aria-current="focusedEventId === event.id ? 'step' : undefined"
-        >
-          <span v-if="focusedEventId === event.id" class="selection-label"
-            >目前選取</span
-          >
-          <time>{{ dateFormat(event.occurred_at, event.date_precision) }}</time
-          ><span v-if="activeRecordKind === 'all'" class="event-type-badge">{{
-            recordVisual(event).label
-          }}</span>
-          <h3>
-            <span class="timeline-order" aria-hidden="true">{{
-              index + 1
-            }}</span
-            >{{ event.title }}
-          </h3>
-          <p v-if="event.description">{{ event.description }}</p>
-          <small class="event-coordinates"
-            >{{ (event.lat ?? selected.lat).toFixed(5) }},
-            {{ (event.lng ?? selected.lng).toFixed(5)
-            }}{{ event.lat == null ? " · 沿用地點" : "" }}</small
-          ><small v-if="event.photos?.length" class="record-photo-count">{{
-            mediaSummary(event)
-          }}</small>
-        </article>
-        <div class="record-actions">
+    <details
+      v-if="workspaceMode === 'edit' && visibleEvents.length"
+      class="timeline-management"
+    >
+      <summary>紀錄管理 · {{ visibleEvents.length }} 筆</summary>
+      <ul>
+        <li v-for="event in visibleEvents" :key="event.id">
+          <span>{{ event.title }}</span>
           <details
             class="record-management"
             @keydown.esc.prevent="closeOperations"
@@ -186,8 +141,9 @@ function closeOperations(event) {
                 :aria-label="`編輯事件：${event.title}`"
                 @click="editRecord('event', event)"
               >
-                編輯</button
-              ><button
+                編輯
+              </button>
+              <button
                 class="danger-text"
                 :aria-label="`刪除事件：${event.title}`"
                 @click="askDelete('events', event)"
@@ -196,9 +152,9 @@ function closeOperations(event) {
               </button>
             </div>
           </details>
-        </div>
-      </li>
-    </ol>
+        </li>
+      </ul>
+    </details>
     <section
       v-if="kindEvents.length && !visibleEvents.length"
       class="timeline-empty empty-small"
@@ -216,12 +172,21 @@ function closeOperations(event) {
       aria-label="尚無此類資料"
     >
       <h3>{{ activeRecordKind === "event" ? "尚無事件" : "尚無此類資料" }}</h3>
-      <p>
+      <p v-if="workspaceMode === 'edit'">
         新增一筆{{
           activeRecordKind === "all" ? "調查" : RECORD_KINDS[activeRecordKind]
         }}紀錄，保留來源與位置供後續判讀。
       </p>
-      <button type="button" @click="openForm('event')">新增此類紀錄</button>
+      <p v-else>此分類尚無紀錄，可切換新增模式保留來源與位置供後續判讀。</p>
+      <button
+        v-if="workspaceMode === 'edit'"
+        type="button"
+        @click="openForm('event')"
+      >
+        新增此類紀錄
+      </button>
     </section>
   </div>
 </template>
+
+<style src="../styles/components/event-timeline.css" scoped></style>

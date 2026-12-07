@@ -1020,12 +1020,6 @@
     margin-left: auto;
     padding: 8px;
   }
-  .timeline-guide-control {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 20px 12px;
-  }
   .timeline-name-control {
     display: flex;
     align-items: center;
@@ -1041,20 +1035,6 @@
     height: 20px;
     margin: 0;
     padding: 0;
-  }
-  .timeline-guide-control button {
-    flex-shrink: 0;
-    font-size: 12px;
-  }
-  .timeline-guide-control button[aria-pressed="true"] {
-    border-color: var(--accent);
-    background: var(--tint);
-    color: var(--accent);
-  }
-  .timeline-guide-control small {
-    color: var(--muted);
-    font-size: 12px;
-    line-height: 20px;
   }
   .selection-label {
     display: block;
@@ -1110,5 +1090,46 @@
   }
   .timeline-empty button {
     justify-self: start;
+  }
+}
+
+@layer components {
+  .timeline-management {
+    margin: 20px;
+  }
+  .timeline-management > summary {
+    min-height: 44px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+  }
+  .timeline-management ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .timeline-management li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+  }
+  .timeline-management li > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .timeline-empty p,
+  .overview-intro {
+    font-size: 18px;
+    font-weight: 500;
+    line-height: 1.8;
+  }
+}
+@media (max-width: 700px) {
+  .timeline-empty p,
+  .overview-intro {
+    font-size: 17px;
   }
 }

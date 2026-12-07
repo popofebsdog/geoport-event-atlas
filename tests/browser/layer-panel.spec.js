@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { enterEditMode } from "./support/records";
 
 const longName = "北側道路沿線現地調查範圍與後續追蹤位置".repeat(3);
 const names = ["觀測位置", longName];
@@ -12,7 +13,7 @@ const tile = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=",
   "base64",
 );
-async function fixture(page, legendItems = []) {
+async function fixture(page, legendItems = [], { edit = false } = {}) {
   await page.route("https://**/*", (route) =>
     route.fulfill({ contentType: "image/png", body: tile }),
   );
@@ -68,6 +69,7 @@ async function fixture(page, legendItems = []) {
   await expect(
     page.getByRole("heading", { name: project.name, exact: true }),
   ).toBeVisible();
+  if (edit) await enterEditMode(page);
   await page.getByRole("button", { name: "地圖圖層", exact: true }).click();
 }
 const tab = (page, name) =>
@@ -251,7 +253,7 @@ for (const width of [1280, 390])
 test("annotation management uses a left checkbox table and keeps names without geometry labels", async ({
   page,
 }) => {
-  await fixture(page);
+  await fixture(page, [], { edit: true });
   await tab(page, "標註").click();
   await page
     .getByRole("checkbox", { name: "顯示標註圖層", exact: true })
@@ -348,7 +350,7 @@ for (const width of [1280, 390])
     }, testInfo) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme: mode, reducedMotion: "reduce" });
-      await fixture(page);
+      await fixture(page, [], { edit: true });
       await page.screenshot({ path: testInfo.outputPath("initial.png") });
       await expect(
         page.getByRole("tablist", { name: "資料圖層分類" }),

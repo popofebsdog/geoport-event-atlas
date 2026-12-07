@@ -1,3 +1,4 @@
+import { enterEditMode } from "./support/records";
 import { historyCard } from "./support/records";
 import { fillRecordDate } from "./support/forms";
 import { API_BASE, UI_ORIGIN } from "./support/api";
@@ -194,6 +195,7 @@ test("overview and project maps are separate, deep links survive reload and hist
       page.locator('.leaflet-marker-icon[title="兩層測試 B"]'),
     ).toHaveCount(0);
     await expect(historyCard(page, "兩層測試 B事件")).toHaveCount(0);
+    await enterEditMode(page);
     await page
       .getByRole("button", { name: "＋ 新增事件", exact: true })
       .click();
@@ -229,9 +231,11 @@ test("overview and project maps are separate, deep links survive reload and hist
       .getByRole("button", { name: "關閉圖層選單", exact: true })
       .click();
     await page.setViewportSize({ width: 390, height: 844 });
+    await enterEditMode(page);
     await page.getByRole("button", { name: "時間軸", exact: true }).click();
-    await expect(historyCard(page, "兩層測試 B事件")).toBeVisible();
+    await expect(page.locator(".timeline-management > summary")).toBeVisible();
     await page.getByRole("button", { name: "地圖", exact: true }).click();
+    await expect(historyCard(page, "兩層測試 B事件")).toBeVisible();
     await expect(page.locator("#map")).toBeVisible();
     expect(
       await page.evaluate(
@@ -280,6 +284,7 @@ test("a delayed event save does not navigate back or insert its record into anot
       await route.continue();
     });
     await page.goto(`/#/projects/${projects[0].id}`);
+    await enterEditMode(page);
     await page
       .getByRole("button", { name: "＋ 新增事件", exact: true })
       .click();
@@ -349,6 +354,7 @@ test("photos being prepared in one project cannot enter a new form after navigat
     await page.route("**/tile.openstreetmap.org/**", (r) => r.abort());
     await page.route("**/services.arcgisonline.com/**", (r) => r.abort());
     await page.goto(`/#/projects/${projects[0].id}`);
+    await enterEditMode(page);
     await page
       .getByRole("button", { name: "＋ 新增事件", exact: true })
       .click();
@@ -369,6 +375,7 @@ test("photos being prepared in one project cannot enter a new form after navigat
       (id) => (window.location.hash = `/projects/${id}`),
       projects[1].id,
     );
+    await enterEditMode(page);
     await page
       .getByRole("button", { name: "＋ 新增事件", exact: true })
       .click();

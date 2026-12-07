@@ -1,4 +1,9 @@
-import { readRecord, selectRecordKind } from "./support/records";
+import {
+  readRecord,
+  selectRecordKind,
+  enterEditMode,
+  goGuide,
+} from "./support/records";
 import { test, expect } from "@playwright/test";
 
 const records = [
@@ -145,6 +150,7 @@ test("creating from All saves a real kind and retains the combined view", async 
 }) => {
   const writes = await setup(page);
   await selectRecordKind(page, "全部");
+  await enterEditMode(page);
   await page.getByRole("button", { name: "＋ 新增紀錄", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("資料分類", { exact: true }).selectOption("research");
@@ -154,6 +160,7 @@ test("creating from All saves a real kind and retains the combined view", async 
     .fill("test-fixture-key");
   await dialog.getByRole("button", { name: "儲存並公開", exact: true }).click();
   await expect(dialog).not.toBeVisible();
+  await goGuide(page);
   expect(writes).toHaveLength(1);
   expect(writes[0].record_kind).toBe("research");
   await expect(
@@ -177,12 +184,14 @@ test("All is a view only; adding a record offers a valid kind and mobile keeps A
 }) => {
   await setup(page);
   await selectRecordKind(page, "全部");
+  await enterEditMode(page);
   await page.getByRole("button", { name: "＋ 新增紀錄", exact: true }).click();
   const dialog = page.getByRole("dialog");
   const kind = dialog.getByLabel("資料分類", { exact: true });
   await expect(kind).toHaveValue("event");
   await expect(kind.locator("option")).toHaveCount(4);
   await page.getByRole("button", { name: "取消", exact: true }).click();
+  await goGuide(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(
     kinds(page).getByRole("tab", { name: "全部", exact: true }),

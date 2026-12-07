@@ -23,7 +23,7 @@ import {
 } from "../lib/timeline";
 import { useProjectMap } from "./useProjectMap";
 const INVESTIGATION_KINDS = ["survey", "simulation", "research"];
-const INITIAL_READING_ZOOM = 16;
+const INITIAL_READING_ZOOM = 16.5;
 
 export function useAtlasWorkspace() {
   const projects = ref([]),

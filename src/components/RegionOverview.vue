@@ -3,6 +3,7 @@ import { ref, watch, onMounted, onBeforeUnmount, nextTick } from "vue";
 import L from "leaflet";
 import MapLayers from "./MapLayers.vue";
 import { addZoomControls } from "../lib/mapControls";
+import { createMapZoom } from "../lib/mapZoom";
 import { useMapLayers } from "../composables/useMapLayers";
 const props = defineProps({ projects: Array, loading: Boolean, view: Object });
 const emit = defineEmits(["open", "create", "view"]);
@@ -18,8 +19,9 @@ const {
   setExternalOpacity,
   retryExternalLayer,
 } = layers;
-let map, markers;
+let map, markers, zoomInput, removeZoomControls;
 function showTaiwan() {
+  zoomInput?.cancel();
   map.fitBounds(
     [
       [21.8, 119.3],
@@ -69,6 +71,7 @@ function paint() {
   }
 }
 function showAll() {
+  zoomInput?.cancel();
   if (props.projects.length)
     map.fitBounds(
       props.projects.map((p) => [p.lat, p.lng]),
@@ -104,7 +107,13 @@ onMounted(() => {
     map.setView(props.view.center, props.view.zoom);
   else showTaiwan();
   layers.attach(map);
-  addZoomControls(map, showAll, "所有專案範圍");
+  zoomInput = createMapZoom(map);
+  removeZoomControls = addZoomControls(
+    map,
+    showAll,
+    "所有專案範圍",
+    zoomInput.zoom,
+  );
   markers = L.layerGroup().addTo(map);
   paint();
   map.on("click", (event) => {
@@ -116,6 +125,8 @@ onMounted(() => {
   map.on("moveend", rememberView);
 });
 onBeforeUnmount(() => {
+  zoomInput?.destroy();
+  removeZoomControls?.();
   layers.detach();
   map?.off("moveend", rememberView);
   map?.remove();

@@ -202,7 +202,7 @@ test("Reader waits for its camera target and rejects unrelated moveend and super
   expect(
     await page.evaluate(() => window.historyHarness.activeEvent.value.id),
   ).toBe("3");
-  expect(await page.evaluate(() => window.readFlights.at(-1).zoom)).toBe(16);
+  expect(await page.evaluate(() => window.readFlights.at(-1).zoom)).toBe(16.5);
   expect(
     await page.evaluate(() => {
       const map = window.historyHarness.mapRef.value;
@@ -246,7 +246,7 @@ test("later history steps preserve an explicit user zoom outside the initial rea
   await expect(output(page, "reader")).toHaveText("event");
   expect(
     await page.evaluate(() => window.historyHarness.mapRef.value.getZoom()),
-  ).toBe(16);
+  ).toBe(16.5);
   await page.evaluate(() => {
     const w = window.historyHarness;
     w.mapRef.value.setZoom(12, { animate: false });
@@ -268,7 +268,7 @@ for (const [start, kind] of [["event start", "event"], ["investigation start", "
     await setup(page);
     await page.getByRole("button", { name: start, exact: true }).click();
     await expect(output(page, "reader")).toHaveText(kind);
-    expect(await page.evaluate(() => window.historyHarness.mapRef.value.getZoom())).toBe(16);
+    expect(await page.evaluate(() => window.historyHarness.mapRef.value.getZoom())).toBe(16.5);
     const result = await page.evaluate(async () => {
       const w = window.historyHarness, map = w.mapRef.value, event = w.activeEvent.value;
       let flights = 0; const original = map.flyTo;
@@ -284,7 +284,7 @@ for (const [start, kind] of [["event start", "event"], ["investigation start", "
     await page.getByRole("button", { name: "close reader", exact: true }).click();
     await page.getByRole("button", { name: start, exact: true }).click();
     await expect(output(page, "reader")).toHaveText(kind);
-    expect(await page.evaluate(() => window.historyHarness.mapRef.value.getZoom())).toBe(16);
+    expect(await page.evaluate(() => window.historyHarness.mapRef.value.getZoom())).toBe(16.5);
   });
 }
 
@@ -292,7 +292,7 @@ test("a closer manual reading zoom is retained on the next point", async ({ page
   await setup(page);
   await page.getByRole("button", { name: "event start", exact: true }).click();
   await expect(output(page, "reader")).toHaveText("event");
-  await page.evaluate(() => { const w = window.historyHarness; w.mapRef.value.setZoom(16.5, { animate: false }); w.readTourEvent("3"); });
+  await page.evaluate(() => { const w = window.historyHarness; w.mapRef.value.setZoom(16.75, { animate: false }); w.readTourEvent("3"); });
   await expect.poll(() => page.evaluate(() => window.historyHarness.activeEvent.value?.id)).toBe("3");
-  expect(await page.evaluate(() => window.historyHarness.mapRef.value.getZoom())).toBe(16.5);
+  expect(await page.evaluate(() => window.historyHarness.mapRef.value.getZoom())).toBe(16.75);
 });

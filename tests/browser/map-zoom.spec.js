@@ -324,6 +324,13 @@ for (const wheel of [false, true])
       .boundingBox();
     let first;
     for (let input = 0; input < 6; input++) {
+      if (input === 0)
+        await page.evaluate(() => {
+          const h = window.zoomHarness;
+          h.firstZoomDone = new Promise((resolve) =>
+            h.map.once("moveend", () => resolve(h.map.getZoom())),
+          );
+        });
       await page.evaluate((input) => {
         const h = window.zoomHarness,
           p = h.map.getContainer().querySelector(".leaflet-proxy");
@@ -343,7 +350,7 @@ for (const wheel of [false, true])
       // Controlled user input cadence, not a production delay or a retry.
       await page.waitForTimeout(120);
       if (input === 0)
-        first = await page.evaluate(() => window.zoomHarness.map.getZoom());
+        first = await page.evaluate(() => window.zoomHarness.firstZoomDone);
     }
     const expected = wheel
       ? initial + 6 * (first - initial)

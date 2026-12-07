@@ -56,8 +56,7 @@ async function app(page) {
   await expect
     .poll(() => page.evaluate(() => window.reviewMap?.getZoom()))
     .toBe(15);
-  // Exercise the normal router under Leaflet's whole-level transition duration,
-  // including platforms where only its 250 ms fallback ends the transition.
+  // Retain the original CSS path's 250 ms fallback alongside the new input flight.
   await page.addStyleTag({
     content:
       "#map .leaflet-zoom-anim .leaflet-zoom-animated{transition-duration:250ms!important}",
@@ -69,7 +68,7 @@ test("a normal project hash navigation during zoom reaches the new project camer
   await app(page);
   await page.evaluate(() =>
     window.reviewMap.once(
-      "zoomanim",
+      "movestart",
       () => (window.location.hash = "/projects/zoom-b"),
     ),
   );
@@ -98,7 +97,8 @@ test("only the latest project camera intent survives and overview cancels an unf
       window.location.hash = "/projects/zoom-b";
     }),
   );
-  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  // Direct public zoom keeps this case on Leaflet's native CSS transition.
+  await page.evaluate(() => window.reviewMap.zoomIn());
   await expect(
     page.getByRole("heading", { name: projects[1].name, exact: true }),
   ).toBeVisible();
@@ -115,7 +115,7 @@ test("only the latest project camera intent survives and overview cancels an unf
   await page.evaluate(() =>
     window.reviewMap.once("zoomanim", () => (window.location.hash = "/")),
   );
-  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await page.evaluate(() => window.reviewMap.zoomIn());
   await expect(page.locator("#map")).toHaveCount(0);
   // Cover the original library fallback after the old map's UI has disappeared.
   await page.waitForTimeout(350);

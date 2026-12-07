@@ -2,6 +2,7 @@ import { ref, shallowRef, watch } from "vue";
 import L from "leaflet";
 import { formatEventTime, recordVisual } from "../lib/timeline";
 import { addZoomControls } from "../lib/mapControls";
+import { createMapZoom } from "../lib/mapZoom";
 import { useMapLayers } from "./useMapLayers";
 import "../styles/map-context.css";
 
@@ -26,7 +27,13 @@ export function useProjectMap({
     setExternalOpacity,
     retryExternalLayer,
   } = layers;
-  let map, markers, observer, animatingMap, pendingCamera;
+  let map,
+    markers,
+    observer,
+    animatingMap,
+    pendingCamera,
+    zoomInput,
+    removeZoomControls;
   function zoomTransition(event) {
     animatingMap = event.target;
   }
@@ -41,6 +48,7 @@ export function useProjectMap({
   }
   function runCamera(action) {
     if (!map) return;
+    zoomInput?.cancel();
     if (animatingMap === map) {
       // Keep one latest camera intent, not an input or animation backlog.
       pendingCamera = { instance: map, action };
@@ -171,18 +179,18 @@ export function useProjectMap({
       fadeAnimation: false,
       zoomSnap: 0,
       zoomDelta: 0.25,
-      wheelPxPerZoomLevel: 120,
+      wheelPxPerZoomLevel: 60,
     }).setView([23.85, 121], 7);
-    // Prepare the quarter-step duration before Leaflet's first proxy transform.
-    // Updating it in zoomanim is too late once another listener flushes style.
-    const duration = Math.max(50, Math.min(250, map.options.zoomDelta * 250));
-    map
-      .getContainer()
-      .style.setProperty("--atlas-zoom-duration", `${duration}ms`);
     // Keep actionable symbols above name labels, including nearby focused labels.
     map.getPane("markerPane").style.zIndex = "660";
     layers.attach(map);
-    addZoomControls(map, onFit);
+    zoomInput = createMapZoom(map);
+    removeZoomControls = addZoomControls(
+      map,
+      onFit,
+      "專案範圍",
+      zoomInput.zoom,
+    );
     markers = L.layerGroup().addTo(map);
     mapRef.value = map;
     map.on("zoomanim", zoomTransition);
@@ -203,6 +211,10 @@ export function useProjectMap({
   }
   function destroy() {
     pendingCamera = null;
+    zoomInput?.destroy();
+    zoomInput = null;
+    removeZoomControls?.();
+    removeZoomControls = null;
     observer?.disconnect();
     observer = null;
     mapRef.value = null;

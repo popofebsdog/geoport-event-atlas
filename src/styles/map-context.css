@@ -125,9 +125,6 @@
   padding: 8px;
   color: #175cd3;
 }
-#map .leaflet-zoom-anim .leaflet-zoom-animated {
-  transition-duration: var(--atlas-zoom-duration, 250ms);
-}
 /* Keep the Reader's short mobile map controls independent of category icons. */
 @media (max-width: 700px) {
   .project-workspace.has-reader .map-north-control {

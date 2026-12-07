@@ -59,6 +59,92 @@ async function wheel(page, point, delta) {
     await cdp.detach();
   }
 }
+
+async function overviewWheelChange(page, steps) {
+  await openMap(page, "overview");
+  const box = await page.locator("#overview-map").boundingBox();
+  const point = {
+    x: Math.round(box.x + box.width / 2),
+    y: Math.round(box.y + box.height / 2),
+  };
+  const initial = await page.evaluate(() => {
+    const h = window.inputHarness,
+      map = h.map;
+    h.wheelCheck = { normalized: 0, moving: false };
+    map.on("movestart", () => {
+      h.wheelCheck.moving = true;
+    });
+    map.on("moveend", () => {
+      h.wheelCheck.moving = false;
+    });
+    map.getContainer().addEventListener(
+      "wheel",
+      (event) => {
+        h.wheelCheck.normalized += h.L.DomEvent.getWheelDelta(event);
+      },
+      { capture: true },
+    );
+    return {
+      zoom: map.getZoom(),
+      normalizedUnit: h.L.DomEvent.getWheelDelta({ deltaY: -1, deltaMode: 0 }),
+    };
+  });
+  for (const step of steps) {
+    await wheel(page, point, -step / initial.normalizedUnit);
+    await page.waitForTimeout(16);
+  }
+  const total = steps.reduce((sum, step) => sum + step, 0);
+  await expect
+    .poll(() => page.evaluate(() => window.inputHarness.wheelCheck.normalized))
+    .toBeCloseTo(total, 6);
+  const final = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const h = window.inputHarness;
+        // Flush the pending input RAF, then wait for a real completed movement.
+        // A range assertion during the flight could accidentally pass the old speed.
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            if (h.wheelCheck.moving)
+              h.map.once("moveend", () => resolve(h.map.getZoom()));
+            else resolve(h.map.getZoom());
+          }),
+        );
+      }),
+  );
+  return final - initial.zoom;
+}
+
+test("overview: a normalized forty-pixel wheel notch stays around a quarter level", async ({
+  page,
+}) => {
+  try {
+    const change = await overviewWheelChange(page, [40]);
+    console.log("OVERVIEW WHEEL CALIBRATION", { normalized: 40, change });
+    expect(change).toBeGreaterThanOrEqual(0.18);
+    expect(change).toBeLessThanOrEqual(0.3);
+  } finally {
+    await closeMap(page);
+  }
+});
+
+test("overview: eight normalized micro wheel inputs stay below a tenth of a level", async ({
+  page,
+}) => {
+  try {
+    const change = await overviewWheelChange(page, Array(8).fill(1));
+    console.log("OVERVIEW MICRO WHEEL CALIBRATION", {
+      inputs: 8,
+      normalizedEach: 1,
+      change,
+    });
+    expect(change).toBeGreaterThan(0);
+    expect(change).toBeLessThan(0.1);
+  } finally {
+    await closeMap(page);
+  }
+});
+
 for (const kind of ["project", "overview"]) {
   test(
     kind +

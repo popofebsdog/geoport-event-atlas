@@ -100,8 +100,9 @@ onMounted(() => {
     zoomControl: false,
     zoomAnimation: false,
     fadeAnimation: false,
-    zoomSnap: 0.25,
+    zoomSnap: 0,
     zoomDelta: 0.25,
+    wheelPxPerZoomLevel: 120,
   });
   if (props.view?.center && Number.isFinite(props.view.zoom))
     map.setView(props.view.center, props.view.zoom);

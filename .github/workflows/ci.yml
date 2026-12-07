@@ -28,9 +28,9 @@ jobs:
       - name: Prepare local test configuration
         run: cp .dev.vars.example .dev.vars
       - run: npx playwright install --only-shell chromium
-      - name: Diagnose real 3D rendering on manual runs
+      - name: Diagnose terrain and annotation reload on manual runs
         if: github.event_name == 'workflow_dispatch'
-        run: npm run test:e2e -- terrain-integration.spec.js --grep "real App 3D keeps record and annotation geometry, themes and Reader focus" --repeat-each=3
+        run: npm run test:e2e -- terrain-integration.spec.js annotation-styles.spec.js --grep "real App 3D keeps record and annotation geometry, themes and Reader focus|line and polygon styles render and persist while imported KML remains editable and exports styles" --repeat-each=3
       - run: npm run test:e2e
       - run: npm run build
       - name: Save failed browser diagnostics

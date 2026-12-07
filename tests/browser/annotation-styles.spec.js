@@ -103,6 +103,30 @@ async function stored(request, project) {
   ).items;
 }
 
+async function reloadAnnotations(page, project) {
+  const reads = ["events", "features"].map((resource) =>
+    page
+      .waitForResponse(
+        (response) =>
+          response.request().method() === "GET" &&
+          new URL(response.url()).pathname ===
+            `/api/projects/${project.id}/${resource}`,
+      )
+      .then(async (response) => {
+        const diagnostic = `重新載入 ${resource} HTTP ${response.status()}`;
+        expect(response.ok(), diagnostic).toBe(true);
+        const body = await response.json();
+        expect(Array.isArray(body.items), diagnostic).toBe(true);
+        for (const item of body.items)
+          expect(item.project_id, diagnostic).toBe(project.id);
+        return body.items;
+      }),
+  );
+  const [events, features] = await Promise.all([...reads, page.reload()]);
+  await openAnnotations(page);
+  return { events, features };
+}
+
 test("a valid slow PUT remains pending until its feature response arrives", async ({
   page,
   request,
@@ -249,8 +273,14 @@ test("legacy point can edit its name, description, association and symbol then r
         pointSize: 30,
       },
     });
-    await page.reload();
-    await openAnnotations(page);
+    const { features: reloaded } = await reloadAnnotations(page, project);
+    expect(reloaded).toContainEqual(
+      expect.objectContaining({
+        id: point.id,
+        name: "紅色三角測點",
+        geometry: point.geometry,
+      }),
+    );
     const reopened = await editor(page, "紅色三角測點");
     await expect(reopened.getByLabel("關聯紀錄", { exact: true })).toHaveValue(
       event.id,
@@ -376,8 +406,26 @@ test("line and polygon styles render and persist while imported KML remains edit
     );
     await imported.getByLabel("標註名稱", { exact: true }).fill("重載後可改線");
     await save(imported);
-    await page.reload();
-    await openAnnotations(page);
+    // A fast feature read alone does not finish the workspace's joint reload.
+    // Keep the event read pending beyond a UI assertion, within the API budget.
+    await page.route(
+      `**/api/projects/${project.id}/events?*`,
+      async (route) => {
+        const started = performance.now(),
+          response = await route.fetch(),
+          holdMs = Math.max(0, Math.ceil(7000 - (performance.now() - started)));
+        if (holdMs) await new Promise((resolve) => setTimeout(resolve, holdMs));
+        await route.fulfill({ response });
+      },
+    );
+    const { features: reloaded } = await reloadAnnotations(page, project);
+    expect(reloaded).toContainEqual(
+      expect.objectContaining({
+        name: "重載後可改線",
+        geometry: exported[1].geometry,
+        style: expect.objectContaining(exported[1].style),
+      }),
+    );
     await expect(
       page.getByRole("button", { name: "編輯標註：重載後可改線", exact: true }),
     ).toBeVisible();

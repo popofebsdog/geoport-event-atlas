@@ -125,7 +125,12 @@ for (const kind of ["project", "overview"]) {
             Math.LN2,
           s = m.options.zoomSnap;
         h.anchor = { p, anchor };
-        return { zoom: m.getZoom(), delta: s ? Math.ceil(d / s) * s : d };
+        return {
+          zoom: m.getZoom(),
+          delta: s ? Math.ceil(d / s) * s : d,
+          min: m.getMinZoom(),
+          max: m.getMaxZoom(),
+        };
       }, point);
       for (let i = 0; i < 6; i++) {
         await wheel(page, point, -120);
@@ -135,9 +140,17 @@ for (const kind of ["project", "overview"]) {
         await wheel(page, point, 120);
         await page.waitForTimeout(20);
       }
+      const expected = [
+        ...Array(6).fill(initial.delta),
+        ...Array(3).fill(-initial.delta),
+      ].reduce(
+        (zoom, delta) =>
+          Math.max(initial.min, Math.min(initial.max, zoom + delta)),
+        initial.zoom,
+      );
       await expect
         .poll(() => page.evaluate(() => window.inputHarness.map.getZoom()))
-        .toBeCloseTo(initial.zoom + 3 * initial.delta, 6);
+        .toBeCloseTo(expected, 6);
       expect(
         await page.evaluate(() => {
           const h = window.inputHarness;
@@ -389,6 +402,14 @@ test("sustained trusted wheel input advances during the gesture instead of waiti
               )),
         )) /
       Math.LN2;
+    // A performance gesture must not saturate the map limit: once saturated,
+    // later wheel events become no-ops and would conceal animation starvation.
+    const startZoom = Math.min(m.getZoom(), m.getMaxZoom() - 60 * delta - 1);
+    if (startZoom < m.getMinZoom())
+      throw new Error(
+        "Insufficient zoom range for the sustained wheel fixture",
+      );
+    m.setView(m.getCenter(), startZoom, { animate: false });
     h.wheelTrace = { inputs: [], frames: [], running: true };
     m.getContainer().addEventListener(
       "wheel",

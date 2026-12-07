@@ -1,5 +1,7 @@
 # Cloudflare 與 GitHub Pages 部署
 
+本專案此次公開發布採 Cloudflare Pages 前端＋Worker/D1，實際位址與維護流程見[公開服務](cloud-release.md)。下列 GitHub Pages 為另一種發布選項；接手至新帳號者仍須建立自己的服務與Secrets。
+
 新專案預設只跑CI，不會因上傳或推送而部署。內附「Deploy GeoPORT (manual)」工作由 Actions 的 Run workflow 手動執行，適合設定完成後發布自己的服務。若使用Node.js主機，改依 node-deployment.md，無須設定本頁服務。
 
 ## 建立自己的 Cloudflare 後端
@@ -11,18 +13,18 @@ npx wrangler login
 npx wrangler d1 create geoport-event-atlas
 ```
 
-2. 將回傳的ID填入 `wrangler.toml` 的 `database_id`，並核對 `database_name`、Worker `name`。預設零值是本機用placeholder，不能作為正式D1 ID。
-3. 將 `ALLOWED_ORIGINS` 改為自己的前端origin，例如 `https://YOURNAME.github.io`（不含repository路徑）。`TURNSTILE_HOSTNAMES` 為實際hostname，例如 `YOURNAME.github.io`。
+2. 將回傳的ID填入 `wrangler.toml` 的 `env.production.d1_databases.database_id`，並核對 `database_name`、Worker `name`。預設零值是本機用placeholder，不能作為正式D1 ID。
+3. 將 `env.production.vars.ALLOWED_ORIGINS` 改為自己的前端origin，例如 `https://YOURNAME.github.io`（不含repository路徑）。`env.production.vars.TURNSTILE_HOSTNAMES` 為實際hostname，例如 `YOURNAME.github.io`。
 4. 建立自己的Turnstile widget，允許自己的前端hostname。公開site key給前端，secret只放Worker：
 
 ```bash
-npx wrangler secret put ADMIN_TOKEN
-npx wrangler secret put TURNSTILE_SECRET
-npx wrangler d1 migrations apply DB --remote
+npx wrangler secret put ADMIN_TOKEN --env production
+npx wrangler secret put TURNSTILE_SECRET --env production
+npx wrangler d1 migrations apply DB --remote --env production
 npm run api:deploy
 ```
 
-正式 `ADMIN_TOKEN` 自行產生長隨機值，存於密碼管理工具，不使用開發用固定值。正式不設定 `LOCAL_DEV`。不要複製原站的金鑰、D1 ID或網域。
+正式 `ADMIN_TOKEN` 自行產生長隨機值，存於密碼管理工具，不使用開發用固定值。正式設定 `LOCAL_DEV=false`，不讀本機 `.dev.vars`。不要複製原站的金鑰、D1 ID或網域。
 
 ## 設定GitHub發布
 
@@ -52,4 +54,4 @@ API Token依部署需要授予Workers Scripts Edit、D1 Edit及Account Settings 
 - 來源若禁止內嵌，應有原網站／原檔入口；平台不能解除來源權限。
 - 清理自己建立的測試資料，依HANDOFF.md安排備份及回復演練。
 
-Secrets不會因複製repository或原始碼自動轉移。本次移交沒有替新專案建立正式Cloudflare／Pages服務，也沒有改動來源正式站。
+Secrets不會因複製repository或原始碼自動轉移。目前新服務的發布狀態以[公開服務與Release驗證](cloud-release.md)為準；來源正式站沒有改動。

@@ -1,8 +1,12 @@
 # 移交與接手清單
 
+## 公開雲端服務
+
+公開前端、API、原始碼及Release移交入口見[公開服務與維護流程](cloud-release.md)。發布結果以Release驗證附件為準；新資料庫不搬移原站或QA資料，管理員金鑰另走私密檔交接。
+
 ## 交付內容
 
-截至 2026-12-07，此私人 repository 是可獨立啟動的新專案，網站名稱為「GeoPORT 調查報告記事」。功能含臺灣總覽、事件／調查紀錄、三個地圖工具、標註 KML／KMZ、官方地質圖例與獨立劈理資料、照片／GIF 分區、PDF、照片輔助比較與 DEM 3D。前端、獨立 CSS、Express 後端／Worker 相容入口、資料庫 migrations、測試、設定範例與部署文件納入交付。
+截至 2026-12-07，此 repository 是可獨立啟動的新專案，網站名稱為「GeoPORT 調查報告記事」。功能含臺灣總覽、事件／調查紀錄、三個地圖工具、標註 KML／KMZ、官方地質圖例與獨立劈理資料、照片／GIF 分區、PDF、照片輔助比較與 DEM 3D。前端、獨立 CSS、Express 後端／Worker 相容入口、資料庫 migrations、測試、設定範例與部署文件納入交付。
 
 專案預設「導覽模式」，上方固定「導覽模式／新增模式」切換。導覽只顯示閱讀與地圖操作，新增模式才顯示新增、編輯、刪除、匯出及建立標註；新增模式點地圖紀錄只高光時間軌，不進歷程。有表單、繪圖或處理／儲存中禁止切模式，避免丟失草稿。模式切換保留專案、分類、日期與地圖視角，模式不是管理員權限的替代。捲動導覽已移除，橫向捲動不會選取紀錄或移動地圖；時間軌加高但保持原卡片寬度。
 
@@ -44,7 +48,7 @@
 - **獨立 Node.js 主機**：依 node-deployment.md 設定自己的網域、HTTPS、Turnstile 與持久 SQLite；同一個 Node 程序可提供網站和 API。
 - **GitHub Pages + Cloudflare**：依 automatic-deployment.md 建立自己的 D1、Worker 與驗證設定。第一次上傳不會自動部署，需完成設定後手動發布。
 
-程式碼移交不代表原 Cloudflare、GitHub Pages、Google Drive 或網域帳號已轉移。若接手既有正式站，擁有者需另行提供適當帳號權限，使用安全管道交接並輪替金鑰，再核對既有網域、D1 ID、Worker secrets 與備份。這次沒有建立新正式服務、搬移正式資料或調整原站權限。
+程式碼移交不代表原 Cloudflare、GitHub Pages、Google Drive 或網域帳號已轉移。若接手既有正式站，擁有者需另行提供適當帳號權限，使用安全管道交接並輪替金鑰，再核對既有網域、D1 ID、Worker secrets 與備份。此次另建獨立公開服務；未搬移原站資料或調整原站權限，發布結果見Release驗證附件。
 
 ## 資料備份與回復
 
@@ -56,10 +60,10 @@ Node 與 D1 是獨立資料庫，不能因為修改 VITE_API_URL 就視為完成
 
 ### Cloudflare D1
 
-確認 wrangler.toml 指向欲備份的資料庫，再執行：
+確認 wrangler.toml 的 env.production 指向欲備份的正式資料庫，再執行：
 
 ```bash
-npx wrangler d1 export DB --remote --output /secure/path/atlas-backup.sql
+npx wrangler d1 export DB --remote --env production --output /secure/path/atlas-backup.sql
 ```
 
 用另一個測試用 D1 演練還原：將獨立測試設定檔綁定該測試資料庫，再執行 `npx wrangler d1 execute DB --remote --config wrangler.restore.toml --file /secure/path/atlas-backup.sql`。完整 export 含資料與結構，參考[Cloudflare官方匯入匯出說明](https://developers.cloudflare.com/d1/best-practices/import-export-data/)。不要先對還原目標套 migrations；還原後先查核資料，再套用確定尚未執行的 migrations。切勿將還原指令指向仍在使用的正式資料庫。
@@ -81,7 +85,7 @@ npx wrangler d1 export DB --remote --output /secure/path/atlas-backup.sql
 
 本次驗證結果記錄在 [DELIVERY.md](DELIVERY.md)。其中 2026-11-20 是初始移交歷史；2026-12-07 最後完整回歸與 CI 結果須以該文件本輪紀錄為準，不沿用舊測試數量。
 
-12 月 4 日至 12 月 7 日後續修正與前後圖見[功能驗收](feedback-verification.md)。新私人專案尚未建立公開正式服務，不自動套用原站資料或發佈；Node Express 與 Worker 是兩個可選部署入口，原站與其權限不變。TIFF 上傳／顯示及相依正射滑軌依使用者決定暫緩，沒有 R2 或新影像服務。保留的提案不列為已完成能力。
+12 月 4 日至 12 月 7 日後續修正與前後圖見[功能驗收](feedback-verification.md)。新專案公開服務與發布流程見[雲端移交](cloud-release.md)，不自動套用原站資料或改動原站；Node Express 與 Worker 是兩個可選部署入口，原站與其權限不變。TIFF 上傳／顯示及相依正射滑軌依使用者決定暫緩，沒有 R2 或新影像服務。保留的提案不列為已完成能力。
 
 人工瀏覽器逐頁操作、證據圖與未完成範圍見[PDF逐頁驗收表](pdf-page-review-2026-12-04.md)。此表的測試專案是獨立本機QA資料，不是隨程式碼移交的正式資料庫。
 

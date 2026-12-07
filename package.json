@@ -10,7 +10,7 @@
     "preview": "vite preview --host 127.0.0.1",
     "api:dev": "wrangler dev --port 8787",
     "db:local": "wrangler d1 migrations apply DB --local",
-    "api:deploy": "wrangler deploy",
+    "api:deploy": "wrangler deploy --env production",
     "test": "node --test tests/*.test.js",
     "archive": "node scripts/archive.mjs",
     "test:integration": "node tests/integration.mjs",

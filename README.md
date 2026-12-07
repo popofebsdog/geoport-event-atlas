@@ -1,5 +1,7 @@
 # GeoPORT 調查報告記事
 
+[公開網站](https://geoport-event-atlas.pages.dev) · [公開 API 健康狀態](https://geoport-event-atlas-api.popofebsdog-geoport.workers.dev/api/health) · [發布與移交](docs/cloud-release.md)
+
 可獨立接手、啟動與部署的 WebGIS 事件紀錄平台，使用 **Vue 3、Tailwind CSS、Leaflet、Node.js、Express 5 與 SQLite**，亦保留 Cloudflare Workers／D1 部署選項。
 
 - 地區專案與紀錄清單，支援座標選點、WGS84／TWD97 輸入及日期篩選；上方維持「全部」加事件、現調、模擬分析、研判四類扁平篩選。
@@ -85,4 +87,4 @@ Linux 缺少瀏覽器系統套件時，使用 `npx playwright install --with-dep
 | `npm run build` / `npm start` | 建置前端／啟動 Node.js 靜態網站與 API |
 | `npm run archive` | 本機選用的外部網頁備份工具，另需 wget 與 zip |
 
-這是獨立私人 repository，尚未為此新專案部署公開服務，原站資料與帳號維持原樣。推送程式碼只會執行 CI。部署需另行設定自己的服務，手動執行部署工作。`.env`、`.dev.vars`、金鑰、資料庫和備份均不得提交。
+這是獨立公開專案，使用新的 Cloudflare Pages／Worker／D1，原站資料與帳號維持原樣。推送程式碼只執行 CI，發布依[雲端流程](docs/cloud-release.md)操作；複製專案者須改用自己的服務與金鑰。`.env`、`.dev.vars`、金鑰、資料庫和備份均不得提交。

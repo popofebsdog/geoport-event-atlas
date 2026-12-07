@@ -23,6 +23,7 @@ import {
 } from "../lib/timeline";
 import { useProjectMap } from "./useProjectMap";
 const INVESTIGATION_KINDS = ["survey", "simulation", "research"];
+const INITIAL_READING_ZOOM = 16;
 
 export function useAtlasWorkspace() {
   const projects = ref([]),
@@ -77,7 +78,7 @@ export function useAtlasWorkspace() {
     activeEvent = ref(null);
   const readerWide = ref(false), pendingEvent = ref(null);
   let readGeneration = 0, cancelLocation = null;
-  let readingCameraInitialized = false, readingCameraZoom = 14.5;
+  let readingCameraInitialized = false, readingCameraZoom = INITIAL_READING_ZOOM;
   const photos = ref([]),
     photoBusy = ref(false);
   let formGeneration = 0;
@@ -174,8 +175,8 @@ export function useAtlasWorkspace() {
     mapRef.value?.stop();
   }
   function preferredReadingZoom() {
-    if (!readingCameraInitialized) return 14.5;
-    return pendingEvent.value || cancelLocation ? readingCameraZoom : (mapRef.value?.getZoom() ?? 14.5);
+    if (!readingCameraInitialized) return INITIAL_READING_ZOOM;
+    return pendingEvent.value || cancelLocation ? readingCameraZoom : (mapRef.value?.getZoom() ?? INITIAL_READING_ZOOM);
   }
   function setRecordKind(kind) {
     if (

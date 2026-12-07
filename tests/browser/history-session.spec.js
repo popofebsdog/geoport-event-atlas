@@ -202,7 +202,7 @@ test("Reader waits for its camera target and rejects unrelated moveend and super
   expect(
     await page.evaluate(() => window.historyHarness.activeEvent.value.id),
   ).toBe("3");
-  expect(await page.evaluate(() => window.readFlights.at(-1).zoom)).toBe(14.5);
+  expect(await page.evaluate(() => window.readFlights.at(-1).zoom)).toBe(16);
   expect(
     await page.evaluate(() => {
       const map = window.historyHarness.mapRef.value;
@@ -246,7 +246,7 @@ test("later history steps preserve an explicit user zoom outside the initial rea
   await expect(output(page, "reader")).toHaveText("event");
   expect(
     await page.evaluate(() => window.historyHarness.mapRef.value.getZoom()),
-  ).toBe(14.5);
+  ).toBe(16);
   await page.evaluate(() => {
     const w = window.historyHarness;
     w.mapRef.value.setZoom(12, { animate: false });
@@ -260,4 +260,39 @@ test("later history steps preserve an explicit user zoom outside the initial rea
   expect(
     await page.evaluate(() => window.historyHarness.mapRef.value.getZoom()),
   ).toBe(12);
+});
+
+
+for (const [start, kind] of [["event start", "event"], ["investigation start", "survey"]]) {
+  test(`${kind} history begins with a close camera, avoids replaying the same location and resets only on a new session`, async ({ page }) => {
+    await setup(page);
+    await page.getByRole("button", { name: start, exact: true }).click();
+    await expect(output(page, "reader")).toHaveText(kind);
+    expect(await page.evaluate(() => window.historyHarness.mapRef.value.getZoom())).toBe(16);
+    const result = await page.evaluate(async () => {
+      const w = window.historyHarness, map = w.mapRef.value, event = w.activeEvent.value;
+      let flights = 0; const original = map.flyTo;
+      map.flyTo = function(...args) { flights++; return original.apply(this, args); };
+      await w.view(event);
+      return { flights, pending: w.pendingEvent.value, id: w.activeEvent.value?.id,
+        error: map.latLngToContainerPoint([event.lat, event.lng]).distanceTo(map.getSize().divideBy(2)) };
+    });
+    expect(result.flights).toBe(0);
+    expect(result.pending).toBeNull();
+    expect(result.error).toBeLessThanOrEqual(1);
+    await page.evaluate(() => window.historyHarness.mapRef.value.setZoom(12, { animate: false }));
+    await page.getByRole("button", { name: "close reader", exact: true }).click();
+    await page.getByRole("button", { name: start, exact: true }).click();
+    await expect(output(page, "reader")).toHaveText(kind);
+    expect(await page.evaluate(() => window.historyHarness.mapRef.value.getZoom())).toBe(16);
+  });
+}
+
+test("a closer manual reading zoom is retained on the next point", async ({ page }) => {
+  await setup(page);
+  await page.getByRole("button", { name: "event start", exact: true }).click();
+  await expect(output(page, "reader")).toHaveText("event");
+  await page.evaluate(() => { const w = window.historyHarness; w.mapRef.value.setZoom(16.5, { animate: false }); w.readTourEvent("3"); });
+  await expect.poll(() => page.evaluate(() => window.historyHarness.activeEvent.value?.id)).toBe("3");
+  expect(await page.evaluate(() => window.historyHarness.mapRef.value.getZoom())).toBe(16.5);
 });

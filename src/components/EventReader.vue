@@ -30,6 +30,8 @@ const {
   closeReader,
 } = useWorkspace();
 const readerDialog = ref(null),
+  previewFrame = ref(null),
+  embedSlow = ref(false),
   embedLoading = ref(false),
   previewVersion = ref(0),
   readerTab = ref("link"),
@@ -49,6 +51,41 @@ const activeMedia = computed(() => {
       }
     : initial;
 });
+const previewKey = computed(() =>
+  JSON.stringify([
+    activeEvent.value?.id,
+    activeMedia.value.kind,
+    activeMedia.value.src,
+    previewVersion.value,
+  ]),
+);
+let embedTimer;
+function clearEmbedTimer() {
+  clearTimeout(embedTimer);
+  embedTimer = null;
+}
+watch(previewFrame, (frame) => {
+  clearEmbedTimer();
+  embedSlow.value = false;
+  if (!frame) return;
+  embedLoading.value = true;
+  const key = frame.dataset.previewKey;
+  embedTimer = setTimeout(() => {
+    if (previewFrame.value !== frame || previewKey.value !== key) return;
+    embedLoading.value = false;
+    embedSlow.value = true;
+  }, 12000);
+});
+function previewLoaded(event) {
+  if (
+    event.currentTarget !== previewFrame.value ||
+    event.currentTarget.dataset.previewKey !== previewKey.value
+  )
+    return;
+  clearEmbedTimer();
+  embedLoading.value = false;
+  embedSlow.value = false;
+}
 const hasReaderLink = computed(() => activeMedia.value.kind !== "none");
 const storedMedia = computed(() => splitStoredMedia(activeEvent.value));
 const activeAssets = computed(() =>
@@ -127,6 +164,8 @@ function finishSwipe(event) {
     changePhoto(photoIndex.value + (dx < 0 ? 1 : -1));
 }
 function reloadPreview() {
+  clearEmbedTimer();
+  embedSlow.value = false;
   embedLoading.value = true;
   mediaError.value = "";
   previewVersion.value++;
@@ -135,8 +174,10 @@ watch(activeEvent, async (event, previous) => {
   mediaVersion.value++;
   if (!event) return;
   mediaError.value = "";
-  detectedMedia.value = null;
-  previewVersion.value = 0;
+  if (event.id !== previous?.id || event.url !== previous?.url) {
+    detectedMedia.value = null;
+    previewVersion.value = 0;
+  }
   const initial = linkedMedia(event.url);
   const media = splitStoredMedia(event);
   photoIndex.value =
@@ -153,7 +194,9 @@ watch(activeEvent, async (event, previous) => {
           : media.unknown.length
             ? "media"
             : "photos";
-  embedLoading.value = ["web", "drive", "image"].includes(initial.kind);
+  // A refreshed row is not a new iframe load. Its DOM lifecycle owns this state.
+  if (!["web", "drive"].includes(initial.kind))
+    embedLoading.value = initial.kind === "image";
   if (initial.kind === "web")
     api(`/events/${event.id}/media`)
       .then((result) => {
@@ -204,7 +247,10 @@ function escapeReader(event) {
     closeReader();
 }
 onMounted(() => document.addEventListener("keydown", escapeReader));
-onBeforeUnmount(() => document.removeEventListener("keydown", escapeReader));
+onBeforeUnmount(() => {
+  clearEmbedTimer();
+  document.removeEventListener("keydown", escapeReader);
+});
 </script>
 
 <template>
@@ -450,7 +496,9 @@ onBeforeUnmount(() => document.removeEventListener("keydown", escapeReader));
           <p class="hint">
             若顯示「需要存取權」，請將原檔設為「知道連結的任何人／檢視者」，再重新載入。也可直接上傳照片。
           </p>
-          <button type="button" @click="reloadPreview">重新載入預覽</button>
+          <button v-if="!embedSlow" type="button" @click="reloadPreview">
+            重新載入預覽
+          </button>
         </div>
         <details v-if="activeMedia.kind === 'web'" class="external-help">
           <summary>網頁無法顯示？</summary>
@@ -463,6 +511,20 @@ onBeforeUnmount(() => document.removeEventListener("keydown", escapeReader));
             >開啟原網站</a
           >
         </details>
+        <section
+          v-if="embedSlow && ['web', 'drive'].includes(activeMedia.kind)"
+          class="embed-slow"
+          role="status"
+        >
+          <strong>來源回應較慢</strong>
+          <p>仍在等待來源網站，可重新載入，或在原網站閱讀。</p>
+          <div class="embed-slow-actions">
+            <button type="button" @click="reloadPreview">重新載入預覽</button>
+            <a :href="activeMedia.src" target="_blank" rel="noopener noreferrer"
+              >開啟原網站</a
+            >
+          </div>
+        </section>
         <p
           v-if="
             embedLoading && ['web', 'drive', 'image'].includes(activeMedia.kind)
@@ -486,12 +548,14 @@ onBeforeUnmount(() => document.removeEventListener("keydown", escapeReader));
         />
         <iframe
           v-else-if="['web', 'drive'].includes(activeMedia.kind)"
-          :key="`${activeEvent.id}-${previewVersion}`"
+          ref="previewFrame"
+          :key="previewKey"
+          :data-preview-key="previewKey"
           :src="activeMedia.src"
           :title="activeEvent.title"
           sandbox="allow-scripts allow-same-origin"
           referrerpolicy="no-referrer"
-          @load="embedLoading = false"
+          @load="previewLoaded"
         ></iframe>
       </div>
     </section>

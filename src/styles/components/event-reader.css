@@ -75,6 +75,28 @@
   justify-content: center;
   align-items: center;
 }
+.embed-slow {
+  flex: none;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--tint);
+  color: var(--ink);
+}
+.embed-slow p {
+  margin: 4px 0;
+}
+.embed-slow-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.embed-slow-actions :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
 @media (max-width: 700px) {
   .reader-description,
   .reader-source {

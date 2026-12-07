@@ -35,7 +35,7 @@ iframe load只代表瀏覽器結束載入，不等於第三方允許嵌入。跨
 - Worker：history-session／既有iframe／Reader／terrain-integration／tour 25通過、1項既有live略過；最終iframe／Reader／Drive／PDF／完整照片組15通過，pending另6項通過。不同執行組有重疊，不加總成不重複全套。
 - 獨立Reader複驗：原同筆同步失敗反例1項及新iframe案例6項全部通過，無未解P0／P1／P2。
 - 獨立GIS複驗：10項history與真App WebGL事件／調查2項通過。首次Leaflet16／MapLibre15；手動MapLibre15.5同步Leaflet16.5，下一筆保留；回2D圖磚有真實物理寬度、中心偏移0px、閱讀內容保留。使用真正引擎和受控DEM／底圖，不將fixture當即時來源可用性證明。
-- 本輪為上述相依範圍驗證，沒有將上一輪201案例完整CI冒稱為本次新程式的完整CI。新PR遠端結果以其檢查頁為準。
+- 本輪為上述相依範圍驗證，沒有將上一輪201案例完整CI冒稱為本次新程式的完整CI。程式與證據已上傳[PR #2](https://github.com/popofebsdog/geoport-event-atlas/pull/2)，遠端完整結果以[檢查頁](https://github.com/popofebsdog/geoport-event-atlas/pull/2/checks)為準。
 
 ## 原生操作截圖
 

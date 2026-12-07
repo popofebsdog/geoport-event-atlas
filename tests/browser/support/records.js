@@ -48,8 +48,10 @@ export async function readRecord(page, title) {
     await selectRecordKind(page, kindLabels[kind]);
     await showHistoryEntries(page);
     await page
-      .getByRole("button", { name: /^(?:事件|調查)歷程$/ })
-      .and(page.locator(".event-tour-actions > .primary"))
+      .getByRole("button", {
+        name: kind === "event" ? "事件歷程" : "調查歷程",
+        exact: true,
+      })
       .click();
     await expect(reader).toBeVisible();
   }

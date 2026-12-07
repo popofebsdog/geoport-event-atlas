@@ -22,7 +22,6 @@ const {
   activeEvent,
   pendingEvent,
   historyEvents,
-  activeRecordKind,
   events,
   readerWide,
   readTourEvent,
@@ -298,7 +297,6 @@ onBeforeUnmount(() => {
         reader
         :events="historyEvents"
         :current-id="pendingEvent?.id || activeEvent.id"
-        :record-kind="activeRecordKind"
         @select="readTourEvent"
       />
       <p v-if="pendingEvent" class="reader-navigation-status" role="status">

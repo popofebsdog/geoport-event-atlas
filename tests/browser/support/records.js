@@ -52,8 +52,12 @@ export async function readRecord(page, title) {
       .and(page.locator(".event-tour-actions > .primary"))
       .click();
     await expect(reader).toBeVisible();
-    await expect(reader.locator("header h2")).toBeVisible();
   }
+  await expect(
+    reader,
+    "等待真正的定位提交，不接受取消或消失的Reader",
+  ).toHaveAttribute("aria-busy", "false", { timeout: 15000 });
+  await expect(reader.locator("header h2")).toBeVisible();
   const order = await titles();
   for (let step = 0; step < order.length; step++) {
     const current = await reader.locator("header h2").innerText();
@@ -65,6 +69,11 @@ export async function readRecord(page, title) {
     const next = reader.getByRole("button", { name: direction, exact: true });
     await expect(next).toBeEnabled();
     await next.click();
+    await expect(reader, "等待下一筆真正完成定位").toHaveAttribute(
+      "aria-busy",
+      "false",
+      { timeout: 15000 },
+    );
     await expect(reader.locator("header h2")).not.toHaveText(current);
   }
   await expect(reader.locator("header h2")).toHaveText(title);

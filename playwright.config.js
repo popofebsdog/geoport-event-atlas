@@ -8,6 +8,7 @@ export default defineConfig({
   testDir: "./tests/browser",
   outputDir: `.local/e2e-${node ? "node" : "worker"}`,
   workers: 1,
+  reporter: process.env.CI ? "line" : "list",
   use: {
     baseURL: origin,
     viewport: { width: 1280, height: 900 },

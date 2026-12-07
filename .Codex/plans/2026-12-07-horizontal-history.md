@@ -31,3 +31,8 @@ H10/H11與最後收斂：
 - [x] 最新UI71/71、GIS33/34含1live skip，raster12/13含1live skip；Root directguards2/2。全部後續完整結果另列DELIVERY，不以分批冒充全套。
 - [x] 主代理原生瀏覽器guide/edit、table、照片、半可見卡片首次click、三階段調查、真3D閱讀無popup與回2D有效12磚驗證。暫時viewport已reset，截圖全為明示本機QA。
 - [ ] 凍結source雙runtime全套、最新CI、README/逐頁表/交付ZIP與private main同步。
+
+
+遠端47728216642補充：Worker193PASS/3初次Reader phase等待過早/4既有live skip，Node在15分鐘整體預算取消。三個錯誤context pending、隨後PNG正確header，受控真6秒RAF(無fakeevent)復現舊header5s RED、真相機target/zoom誤差0。helper局部先等busyfalse(15s有界)再原header5s；新增reader-phase回歸使全套201。CI整體20min及逐例輸出，非延長單個assert或來源timeout；無產品／API變更，最終雙CI仍待最新run完成。
+
+補充定向GREEN：Node原3＋controlled共4/4 13.7s、Worker4/4 24.2s，獨立GIScontrolled1/1 7.3s；全程真camera到達誤差0/0，產品source完全不改。單元141/141、201case collection config語法通過。

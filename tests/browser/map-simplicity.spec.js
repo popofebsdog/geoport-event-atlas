@@ -1,5 +1,6 @@
 import { API_BASE, UI_ORIGIN } from "./support/api";
 import { test, expect } from "@playwright/test";
+import { enterEditMode } from "./support/records";
 const headers = {
   Origin: UI_ORIGIN,
   Authorization: "Bearer local-development-only-not-for-production",
@@ -73,12 +74,14 @@ test("basemaps, data layers and annotation creation have independent tools on de
     });
     await expect(basemapTool).toBeVisible();
     await expect(layerTool).toBeVisible();
-    await expect(createTool).toBeVisible();
+    await expect(createTool).toHaveCount(0);
     await basemapTool.click();
     await expect(
       page.getByRole("group", { name: "底圖", exact: true }),
     ).toBeVisible();
-    await expect(page.getByRole("checkbox")).toHaveCount(0);
+    await expect(
+      page.locator(".layer-popover").getByRole("checkbox"),
+    ).toHaveCount(0);
     await page.getByRole("radio", { name: "基本地圖", exact: true }).check();
     await expect(
       page.getByRole("radio", { name: "衛星影像", exact: true }),
@@ -93,7 +96,10 @@ test("basemaps, data layers and annotation creation have independent tools on de
         .locator(".layer-popover")
         .getByRole("button", { name: /標註|標點|畫線|畫面/ }),
     ).toHaveCount(0);
-    await expect(page.getByText("事件固定顯示", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("tab", { name: "事件", exact: true }),
+    ).toHaveCount(0);
+    await page.getByRole("tab", { name: "標註", exact: true }).click();
     await page.getByRole("checkbox", { name: "顯示標註圖層" }).check();
     await expect(annotation).toBeVisible();
     await page.getByRole("checkbox", { name: "顯示標註圖層" }).uncheck();
@@ -101,6 +107,10 @@ test("basemaps, data layers and annotation creation have independent tools on de
     await expect(event).toBeVisible();
     await page.getByRole("checkbox", { name: "顯示標註圖層" }).check();
     await expect(annotation).toBeVisible();
+    await enterEditMode(page);
+    await expect(annotation).toBeVisible();
+    await expect(event).toBeVisible();
+    await expect(createTool).toBeVisible();
     await createTool.click();
     await expect(page.locator(".layer-popover")).toHaveCount(0);
     await expect(

@@ -1,0 +1,85 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          121.509351455343,
+          24.8013752534971
+        ]
+      },
+      "properties": {
+        "Code": "D303",
+        "Direct": 150,
+        "Angle": 47,
+        "Note": "劈理之走向及傾斜"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          121.119344423116,
+          24.5184187758304
+        ]
+      },
+      "properties": {
+        "Code": "D303",
+        "Direct": 98,
+        "Angle": 62,
+        "Note": "板理走向及傾斜"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          121.583065565815,
+          24.6812659638496
+        ]
+      },
+      "properties": {
+        "Code": "D303",
+        "Direct": 176,
+        "Angle": 66,
+        "Note": "劈理走向與傾斜"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          121.252741590894,
+          24.2466473875074
+        ]
+      },
+      "properties": {
+        "Code": "D303",
+        "Direct": 322,
+        "Angle": 30,
+        "Note": "劈理(葉理)位態"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          121.263440895294,
+          24.2431665433637
+        ]
+      },
+      "properties": {
+        "Code": "D303",
+        "Direct": 153,
+        "Angle": 90,
+        "Note": "劈理（葉理）位態"
+      }
+    }
+  ]
+}

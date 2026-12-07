@@ -6,6 +6,17 @@ const headers = {
   Authorization: "Bearer local-development-only-not-for-production",
 };
 async function fixture(page, request, name) {
+  await page.route("**/api/geology/legend?*", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      headers: { "Access-Control-Allow-Origin": "*" },
+      body: JSON.stringify({
+        items: [],
+        sourceUrl: "https://geomap.gsmma.gov.tw/gsb108-1/list_service.cfm",
+        scale: "1:50,000",
+      }),
+    }),
+  );
   const response = await request.post(`${API_BASE}/api/projects`, {
     headers,
     data: { name, lat: 24.204, lng: 121.005 },
@@ -47,6 +58,7 @@ async function fixture(page, request, name) {
 async function enableGeology(page, project, pending) {
   await page.goto(`/#/projects/${project.id}`);
   await page.getByRole("button", { name: "地圖圖層", exact: true }).click();
+  await page.getByRole("tab", { name: "地質資料", exact: true }).click();
   const toggle = page.getByRole("checkbox", {
     name: "顯示地質圖圖層",
     exact: true,

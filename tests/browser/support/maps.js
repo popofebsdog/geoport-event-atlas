@@ -1,5 +1,7 @@
+import { enterEditMode } from "./records";
 import { expect } from "@playwright/test";
 export async function openAnnotations(page) {
+  await enterEditMode(page);
   const drawer = page.getByRole("complementary", {
     name: "地圖標註管理",
     exact: true,

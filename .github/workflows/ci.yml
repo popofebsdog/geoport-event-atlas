@@ -10,7 +10,7 @@ jobs:
   verify:
     name: Verify ${{ matrix.runtime }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -30,3 +30,13 @@ jobs:
       - run: npx playwright install --only-shell chromium
       - run: npm run test:e2e
       - run: npm run build
+      - name: Save failed browser diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-failures-${{ matrix.runtime }}
+          path: |
+            .local/e2e-${{ matrix.runtime }}/**/error-context.md
+            .local/e2e-${{ matrix.runtime }}/**/test-failed-*.png
+          include-hidden-files: true
+          retention-days: 7

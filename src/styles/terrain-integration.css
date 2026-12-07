@@ -1,0 +1,5 @@
+/* Keep Leaflet's measured size and camera while the real terrain scene owns input. */
+.project-map-canvas.terrain-active > #map {
+  visibility: hidden;
+  pointer-events: none;
+}

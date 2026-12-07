@@ -1,4 +1,69 @@
 export const GEOMETRY_LABELS = { Point: "點", LineString: "線", Polygon: "面" };
+export const DEFAULT_ANNOTATION_STYLE = Object.freeze({
+  color: "#245fa8",
+  fillColor: "#367acb",
+  weight: 5,
+  opacity: 1,
+  fillOpacity: 0.24,
+  lineStyle: "solid",
+  pointShape: "square",
+  pointSize: 28,
+});
+
+export function normalizeAnnotationStyle(style = {}) {
+  if (!style || typeof style !== "object" || Array.isArray(style))
+    throw new Error("標註樣式格式無效");
+  const result = { ...DEFAULT_ANNOTATION_STYLE };
+  for (const [key, value] of Object.entries(style)) {
+    if (!Object.hasOwn(DEFAULT_ANNOTATION_STYLE, key))
+      throw new Error("標註樣式含不支援的欄位");
+    if (["color", "fillColor"].includes(key)) {
+      if (typeof value !== "string" || !/^#[0-9a-f]{6}$/i.test(value))
+        throw new Error("標註顏色需為 #rrggbb");
+      result[key] = value.toLowerCase();
+    } else if (
+      ["weight", "opacity", "fillOpacity", "pointSize"].includes(key)
+    ) {
+      const [min, max] =
+        key === "weight" ? [1, 10] : key === "pointSize" ? [8, 32] : [0, 1];
+      if (
+        typeof value !== "number" ||
+        !Number.isFinite(value) ||
+        value < min ||
+        value > max
+      )
+        throw new Error("標註樣式數值超出範圍");
+      result[key] = value;
+    } else {
+      if (
+        !(
+          key === "lineStyle"
+            ? ["solid", "dash", "dot"]
+            : ["circle", "square", "triangle"]
+        ).includes(value)
+      )
+        throw new Error("標註樣式選項無效");
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
+export function normalizeAnnotationUpdate(body, existing) {
+  if (!body || typeof body !== "object" || Array.isArray(body))
+    throw new Error("標註更新格式無效");
+  if (Object.hasOwn(body, "geometry"))
+    throw new Error("此介面不可修改標註幾何");
+  for (const key of Object.keys(body))
+    if (!["name", "description", "event_id", "style"].includes(key))
+      throw new Error("標註更新含不支援的欄位");
+  const [row] = readAnnotations({
+    type: "Feature",
+    properties: { ...existing, ...body },
+    geometry: existing.geometry,
+  });
+  return row;
+}
 
 export function readAnnotations(data) {
   if (!data || typeof data !== "object" || Array.isArray(data))
@@ -90,9 +155,17 @@ export function readAnnotations(data) {
       throw new Error("標註名稱需為 1 至 160 字");
     if (typeof description !== "string" || description.length > 5000)
       throw new Error("標註說明最多 5000 字");
+    const event_id = properties?.event_id ?? null;
+    if (
+      event_id !== null &&
+      (typeof event_id !== "string" || !/^[a-zA-Z0-9-]{1,64}$/.test(event_id))
+    )
+      throw new Error("標註關聯紀錄無效");
     return {
       name: name.trim(),
       description: description.trim(),
+      event_id,
+      style: normalizeAnnotationStyle(properties?.style),
       geometry: { type: geometry.type, coordinates },
     };
   });
@@ -101,10 +174,17 @@ export function readAnnotations(data) {
 export function featureCollection(features) {
   return {
     type: "FeatureCollection",
-    features: features.map(({ name, description, geometry }) => ({
-      type: "Feature",
-      properties: { name, description },
-      geometry,
-    })),
+    features: features.map(
+      ({ name, description, geometry, event_id = null, style }) => ({
+        type: "Feature",
+        properties: {
+          name,
+          description,
+          event_id,
+          style: normalizeAnnotationStyle(style ?? undefined),
+        },
+        geometry,
+      }),
+    ),
   };
 }

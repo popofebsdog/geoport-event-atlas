@@ -1,11 +1,38 @@
-# GeoPORT 事件地圖
+# GeoPORT 調查報告記事
 
-可獨立接手、啟動與部署的 WebGIS 事件紀錄平台，使用 **Vue 3、Tailwind CSS、Leaflet、Node.js 與 SQLite**，亦保留 Cloudflare Workers／D1 部署選項。
+可獨立接手、啟動與部署的 WebGIS 事件紀錄平台，使用 **Vue 3、Tailwind CSS、Leaflet、Node.js、Express 5 與 SQLite**，亦保留 Cloudflare Workers／D1 部署選項。
 
-- 地區專案與事件時間軸，支援座標選點、WGS84／TWD97 輸入、日期與類型篩選及逐筆導覽。
-- 地圖有三個獨立入口：**底圖**（一般／衛星）、**圖層**（固定事件、可選標註及官方地質圖）、**建立標註**（點線面、KML／KMZ 匯入匯出）。
+- 地區專案與紀錄清單，支援座標選點、WGS84／TWD97 輸入及日期篩選；上方維持「全部」加事件、現調、模擬分析、研判四類扁平篩選。
+- 專案預設「導覽模式」，「新增模式」才顯示新增、編輯、刪除及建立標註。導覽中的「事件歷程」只讀事件，「調查歷程」依現地調查→模擬與分析→研判成果連續閱讀。點「返回導覽」或關閉閱讀區留在同專案，保留分類、日期與地圖視角；「所有專案」才離開專案。
+- 地圖下方為橫向履歷，分段按鈕、鍵盤與觸控可操作；普通照片以單張幻燈片切換，兩者不顯示原生橫向捲動條。點選地圖不彈出名稱窗，時間軌以高光顯示選取。時間軌加高、卡片等寬；捲動僅瀏覽履歷，不帶動地圖。
+- 地圖有三個獨立入口：**底圖**（一般／衛星、2D／3D）、**圖層**（標註／地質資料兩頁籤）、**建立標註**（點線面、KML／KMZ 匯入匯出）。紀錄名稱開關位於清單，分類符號位於上方篩選。
 - 網頁、圖片、照片與 PDF 閱讀，保留 PDF 指定頁碼及來源網站的分享／內嵌限制。
 - 管理員驗證、網站驗證、照片持久保存與資料庫版本遷移。
+- 選填日期／時間、原始動畫 GIF、標註樣式與紀錄關聯；一般照片與 GIF 分區顯示，分類依已保存的 MIME，缺少資訊的舊媒體另列為未知媒體。
+- 分割閱讀、全專案一般照片之間的輔助比較（不含 GIF／未知媒體）、被動橫向履歷、真正 DEM 3D 地形，以及跟隨系統或手動選擇的亮暗模式。官方地質圖例與獨立劈理資料依目前視窗讀取，來源失敗可重試。
+
+2026-12-07 本輪 [SDD／TDD 驗收與前後圖](docs/feedback-verification.md)，最後整體測試與 CI 狀態以[移交版驗證紀錄](docs/DELIVERY.md)為準。正射 TIFF 僅保留[架構評估](docs/imagery-architecture.md)，不能上傳或顯示；未啟用 R2 或新增影像主機。閱讀區照片比較沒有地理配準能力。
+
+## 程式架構
+
+前端元件、操作邏輯、API服務與CSS分開維護；Node.js使用Express Router與middleware，後端依路由、控制器、業務服務分層。Cloudflare入口共用相同控制器與服務，不另寫第二套CRUD。
+
+```text
+src/components/           前端Vue元件
+src/composables/          工作區與地圖操作邏輯
+src/services/             前端API呼叫
+src/styles/               基礎、版面與元件CSS
+server/express-app.js      Express應用工廠
+server/node.js             Node啟動與資料庫生命週期
+server/routes/             Express路由與共享路由定義
+server/controllers/        HTTP輸入、驗證與回應
+server/services/           業務邏輯與資料庫交易
+server/middleware/         共用權限、來源、body及錯誤規則
+server/adapters/            Node與Web串流橋接
+server/app.js              Cloudflare共用Fetch入口
+```
+
+詳見[架構文件](docs/architecture.md)。
 
 ## 立即啟動
 
@@ -18,7 +45,7 @@ npm ci
 npm run dev
 ```
 
-開啟 <http://localhost:5174>。後端為 <http://localhost:8787/api/health>。第一次啟動為空資料庫，可從「新增地區」建立專案；本機表單金鑰為 `local-development-only-not-for-production`，只供本機開發。`npm run dev` 不需要正式帳號或金鑰。
+開啟 <http://localhost:5174>。後端為 <http://localhost:8787/api/health>。第一次啟動為空資料庫，可從「建立地區專案」或「點擊地圖建立專案」新增；本機表單金鑰為 `local-development-only-not-for-production`，只供本機開發。`npm run dev` 不需要正式帳號或金鑰。
 
 這份專案有自己的資料庫，不會連接、搬移或覆寫原有正式站資料。地圖與外部網站仍需要網路。
 
@@ -58,4 +85,4 @@ Linux 缺少瀏覽器系統套件時，使用 `npx playwright install --with-dep
 | `npm run build` / `npm start` | 建置前端／啟動 Node.js 靜態網站與 API |
 | `npm run archive` | 本機選用的外部網頁備份工具，另需 wget 與 zip |
 
-推送程式碼只會執行 CI。部署需另行設定自己的服務，手動執行部署工作。`.env`、`.dev.vars`、金鑰、資料庫和備份均不得提交。
+這是獨立私人 repository，尚未為此新專案部署公開服務，原站資料與帳號維持原樣。推送程式碼只會執行 CI。部署需另行設定自己的服務，手動執行部署工作。`.env`、`.dev.vars`、金鑰、資料庫和備份均不得提交。

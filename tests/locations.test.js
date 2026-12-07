@@ -50,7 +50,13 @@ test("known NCDR framing restriction gets external fallback without weakening UR
     linkedMedia("https://den.ncdr.nat.gov.tw.evil.test/").kind,
     "web",
   );
-  assert.equal(linkedMedia("http://den.ncdr.nat.gov.tw/").kind, "none");
+  assert.equal(linkedMedia("http://den.ncdr.nat.gov.tw/").kind, "external");
+  for (const url of [
+    "https://user:password@den.ncdr.nat.gov.tw/",
+    "javascript:alert(1)",
+    "data:text/html,unsafe",
+  ])
+    assert.equal(linkedMedia(url).kind, "none");
 });
 test("timeline metadata validates bounded source and known event types", () => {
   assert.equal(

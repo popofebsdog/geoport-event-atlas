@@ -10,13 +10,19 @@ import {
 import L from "leaflet";
 import proj4 from "proj4";
 import { api, all, photoUrl } from "../services/api";
-import { preparePhoto } from "../lib/media";
+import { preparePhoto, prepareGif } from "../lib/media";
+import {
+  RECORD_KINDS,
+  RECORD_VIEWS,
+  recordKind as recordKindOf,
+} from "../../shared/records";
 import {
   filterEvents,
   chronologicalEvents,
   formatEventTime,
 } from "../lib/timeline";
 import { useProjectMap } from "./useProjectMap";
+const INVESTIGATION_KINDS = ["survey", "simulation", "research"];
 
 export function useAtlasWorkspace() {
   const projects = ref([]),
@@ -28,8 +34,17 @@ export function useAtlasWorkspace() {
   const overviewView = ref(null),
     mobileTab = ref("map"),
     showAnnotations = ref(false);
-  const focusedEventId = ref(""),
-    tourOverview = ref(false);
+  const activeRecordKind = ref("event"),
+    recordKind = ref("event"),
+    time = ref("");
+  const lastInvestigationKind = ref("survey");
+  const historySession = ref(null);
+  const workspaceMode = ref("guide");
+  const showAllNames = ref(false),
+    followAnnotations = ref(true),
+    hiddenFeatureIds = ref([]),
+    terrainMode = ref("2d");
+  const focusedEventId = ref("");
   function readProjectId() {
     return (
       window.location.hash.match(/^#\/projects\/([a-zA-Z0-9-]{1,64})$/)?.[1] ||
@@ -60,13 +75,15 @@ export function useAtlasWorkspace() {
     date = ref(""),
     url = ref(""),
     activeEvent = ref(null);
-  const readerWide = ref(false);
+  const readerWide = ref(false), pendingEvent = ref(null);
+  let readGeneration = 0, cancelLocation = null;
+  let readingCameraInitialized = false, readingCameraZoom = 14.5;
   const photos = ref([]),
     photoBusy = ref(false);
   let formGeneration = 0;
   const photoSource = (photo) =>
     photo.startsWith("data:") ? photo : photoUrl(photo);
-  async function selectPhotos(event) {
+  async function selectPhotos(event, gif = false) {
     const generation = formGeneration;
     photoBusy.value = true;
     notice.value = "";
@@ -76,7 +93,7 @@ export function useAtlasWorkspace() {
         throw new Error("每個事件最多 5 張照片");
       const added = [];
       for (const file of files) {
-        added.push(await preparePhoto(file));
+        added.push(await (gif ? prepareGif(file) : preparePhoto(file)));
         if (generation !== formGeneration) return;
       }
       photos.value.push(...added);
@@ -87,6 +104,7 @@ export function useAtlasWorkspace() {
       event.target.value = "";
     }
   }
+  const selectGifs = (event) => selectPhotos(event, true);
   const editingId = ref(""),
     adminKey = ref(""),
     deleteTarget = ref(null),
@@ -94,24 +112,120 @@ export function useAtlasWorkspace() {
     deleteError = ref("");
   const exportDialog = ref(null),
     exportError = ref("");
+  const modeSwitchDisabled = computed(() => busy.value || photoBusy.value ||
+    !!formKind.value || !!deleteTarget.value || annotationDrawing.value);
   const filterCategory = ref(""),
     filterFrom = ref(""),
     filterTo = ref("");
+  const kindEvents = computed(() =>
+    activeRecordKind.value === "all"
+      ? events.value
+      : events.value.filter(
+          (event) => recordKindOf(event) === activeRecordKind.value,
+        ),
+  );
+  const kindCounts = computed(() => ({
+    all: events.value.length,
+    ...Object.fromEntries(
+      Object.keys(RECORD_KINDS).map((kind) => [
+        kind,
+        events.value.filter((event) => recordKindOf(event) === kind).length,
+      ]),
+    ),
+  }));
   const visibleEvents = computed(() =>
     chronologicalEvents(
-      filterEvents(events.value, {
-        category: filterCategory.value,
+      filterEvents(kindEvents.value, {
         from: filterFrom.value,
         to: filterTo.value,
       }),
     ),
   );
+  const datedHistory = (kind) => chronologicalEvents(filterEvents(
+    events.value.filter((event) => recordKindOf(event) === kind),
+    { from: filterFrom.value, to: filterTo.value },
+  ));
+  const eventHistory = computed(() => datedHistory("event"));
+  const investigationHistory = computed(() => INVESTIGATION_KINDS.flatMap(datedHistory));
+  const historyEvents = computed(() => historySession.value === "investigation"
+    ? investigationHistory.value
+    : historySession.value === "event" ? eventHistory.value : visibleEvents.value);
+  const displayFeatures = computed(() =>
+    features.value.filter(
+      (feature) =>
+        !hiddenFeatureIds.value.includes(feature.id) &&
+        (!followAnnotations.value ||
+          !focusedEventId.value ||
+          !feature.event_id ||
+          feature.event_id === focusedEventId.value),
+    ),
+  );
+  function toggleFeature({ id, visible }) {
+    if (!features.value.some((feature) => feature.id === id)) return;
+    hiddenFeatureIds.value = visible
+      ? hiddenFeatureIds.value.filter((value) => value !== id)
+      : [...new Set([...hiddenFeatureIds.value, id])];
+    if (visible) showAnnotations.value = true;
+  }
+  function cancelPendingRead() {
+    readGeneration++;
+    cancelLocation?.();
+    pendingEvent.value = null;
+    mapRef.value?.stop();
+  }
+  function preferredReadingZoom() {
+    if (!readingCameraInitialized) return 14.5;
+    return pendingEvent.value || cancelLocation ? readingCameraZoom : (mapRef.value?.getZoom() ?? 14.5);
+  }
+  function setRecordKind(kind) {
+    if (
+      !Object.hasOwn(RECORD_VIEWS, kind) || activeRecordKind.value === kind ||
+      (historySession.value === "event" && kind !== "event") ||
+      (historySession.value === "investigation" && !INVESTIGATION_KINDS.includes(kind))
+    ) return;
+    cancelPendingRead();
+    activeRecordKind.value = kind;
+    if (INVESTIGATION_KINDS.includes(kind)) lastInvestigationKind.value = kind;
+    focusedEventId.value = "";
+    activeEvent.value = null;
+    filterCategory.value = "";
+    if (historySession.value === "investigation") {
+      const first = investigationHistory.value.find((event) => recordKindOf(event) === kind);
+      if (first) view(first);
+    } else {
+      readingCameraInitialized = false;
+      filterFrom.value = "";
+      filterTo.value = "";
+    }
+  }
+  function closeReader({ restoreFocus = true } = {}) {
+    cancelPendingRead();
+    readingCameraInitialized = false;
+    historySession.value = null;
+    activeEvent.value = null;
+    readerWide.value = false;
+    const closed = readGeneration;
+    nextTick(() => {
+      if (!restoreFocus || closed !== readGeneration || activeEvent.value || pendingEvent.value) return;
+      document.querySelector(`.timeline [data-event-id="${focusedEventId.value}"] .event-card`)
+        ?.focus({ preventScroll: true });
+    });
+  }
+  function exitHistory() {
+    closeReader();
+  }
+  function setWorkspaceMode(mode) {
+    if (!["guide", "edit"].includes(mode) || workspaceMode.value === mode ||
+      modeSwitchDisabled.value || dialog.value?.open || deleteDialog.value?.open || exportDialog.value?.open) return;
+    closeReader({ restoreFocus: false });
+    mapMode.value = "browse";
+    annotationsPanelOpen.value = false;
+    workspaceMode.value = mode;
+  }
   const focusedEvent = computed(() =>
     visibleEvents.value.find((event) => event.id === focusedEventId.value),
   );
-  const hasFilters = computed(
-    () => !!(filterCategory.value || filterFrom.value || filterTo.value),
-  );
+  const hasFilters = computed(() => !!(filterFrom.value || filterTo.value));
   const coordinatePreview = ref(null),
     previewMapEl = ref(null);
   let previewMap;
@@ -131,6 +245,7 @@ export function useAtlasWorkspace() {
     toggleExternalLayer,
     setExternalOpacity,
     retryExternalLayer,
+    runCamera,
     setup: setupProjectMap,
     destroy: destroyProjectMap,
   } = useProjectMap({
@@ -139,6 +254,7 @@ export function useAtlasWorkspace() {
     visibleEvents,
     annotationDrawing,
     focusedEventId,
+    showAllNames,
     onEvent: view,
     onPick: pick,
     onFit: fitProject,
@@ -161,94 +277,112 @@ export function useAtlasWorkspace() {
       iconAnchor: [12, 12],
     });
 
-  async function locateEvent(event) {
-    if (
-      !selected.value ||
-      event.project_id !== selectedId.value ||
-      !visibleEvents.value.some((item) => item.id === event.id)
-    )
-      return;
-    const instance = mapRef.value,
-      projectId = selectedId.value,
-      point = [
-        event.lat ?? selected.value.lat,
-        event.lng ?? selected.value.lng,
-      ];
+  async function locateEvent(event, { zoom = preferredReadingZoom() } = {}) {
+    if (!selected.value || event.project_id !== selectedId.value ||
+      !visibleEvents.value.some((item) => item.id === event.id)) return false;
+    cancelLocation?.();
+    readingCameraZoom = zoom;
+    const instance = mapRef.value, projectId = selectedId.value;
+    const point = L.latLng(event.lat ?? selected.value.lat, event.lng ?? selected.value.lng);
     focusedEventId.value = event.id;
-    tourOverview.value = false;
     mobileTab.value = "map";
     annotationsPanelOpen.value = false;
     mapMode.value = "browse";
     await nextTick();
-    if (
-      mapRef.value !== instance ||
-      selectedId.value !== projectId ||
-      !instance?.getContainer().isConnected
-    )
-      return;
-    instance.invalidateSize();
-    instance.stop();
-    instance.flyTo(point, 15, {
-      duration: 0.7,
-      animate: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    if (mapRef.value !== instance || selectedId.value !== projectId ||
+      focusedEventId.value !== event.id || !instance?.getContainer().isConnected) return false;
+    const reached = () => mapRef.value === instance && selectedId.value === projectId &&
+      focusedEventId.value === event.id &&
+      instance.latLngToContainerPoint(point).distanceTo(instance.getSize().divideBy(2)) <= 1 &&
+      Math.abs(instance.getZoom() - zoom) < 0.001;
+    const completed = new Promise((resolve) => {
+      let timer, finished = false;
+      const finish = (success) => {
+        if (finished) return;
+        finished = true;
+        if (success) readingCameraInitialized = true;
+        clearTimeout(timer);
+        instance.off("moveend", moved);
+        instance.off("dragstart", cancelled);
+        if (cancelLocation === cancelled) cancelLocation = null;
+        resolve(success);
+      };
+      const moved = () => { if (reached()) finish(true); };
+      const cancelled = () => finish(false);
+      cancelLocation = cancelled;
+      timer = setTimeout(cancelled, 4000);
+      runCamera((current) => {
+        if (cancelLocation !== cancelled || current !== instance ||
+          selectedId.value !== projectId || focusedEventId.value !== event.id) {
+          finish(false);
+          return;
+        }
+        if (current.getContainer().clientWidth) current.invalidateSize();
+        current.stop();
+        if (reached()) { finish(true); return; }
+        instance.on("moveend", moved);
+        instance.on("dragstart", cancelled);
+        const distance = current.getCenter().distanceTo(point);
+        // The terrain scene mirrors this hidden map; resize must not interrupt a hidden flight.
+        current.flyTo(point, zoom, {
+          duration: Math.min(1.2, 0.65 + distance / 100000),
+          animate: terrainMode.value !== "3d" && !!current.getContainer().clientWidth &&
+            !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+        });
+        if (reached()) finish(true);
+      });
     });
     scrollFocusedCard();
+    return completed;
   }
   function scrollFocusedCard() {
     const card = document.querySelector(
       `.timeline [data-event-id="${focusedEventId.value}"]`,
     );
-    if (card?.getClientRects().length)
+    if (card?.getClientRects().length) {
       card.scrollIntoView({
         block: "nearest",
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "auto"
-          : "smooth",
+        inline: "center",
+        behavior:
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "auto"
+            : "smooth",
       });
-  }
-  function selectTourEvent(id) {
-    const event = visibleEvents.value.find((item) => item.id === id);
-    if (event) locateEvent(event);
+    }
   }
   function readTourEvent(id) {
-    const event = visibleEvents.value.find((item) => item.id === id);
+    const event = historyEvents.value.find((item) => item.id === id);
     if (event) {
       const wide = readerWide.value;
       view(event);
       readerWide.value = wide;
     }
   }
-  async function overviewEvents() {
-    if (!selected.value || !mapRef.value || !visibleEvents.value.length) return;
-    const instance = mapRef.value,
-      projectId = selectedId.value;
-    const bounds = L.latLngBounds(
-      visibleEvents.value.map((event) => [
-        event.lat ?? selected.value.lat,
-        event.lng ?? selected.value.lng,
-      ]),
-    );
-    activeEvent.value = null;
-    mobileTab.value = "map";
-    annotationsPanelOpen.value = false;
-    mapMode.value = "browse";
-    tourOverview.value = true;
-    await nextTick();
-    if (
-      mapRef.value !== instance ||
-      selectedId.value !== projectId ||
-      !instance.getContainer().isConnected
-    )
-      return;
-    instance.invalidateSize();
-    instance.stop();
-    instance.fitBounds(bounds, {
-      padding: [Math.min(112, instance.getSize().x / 3), 48],
-      maxZoom: 15,
-      animate: false,
-    });
+  function startEventHistory() {
+    if (workspaceMode.value !== "guide") return;
+    if (historySession.value === "investigation") return;
+    const event = eventHistory.value.find((item) => item.id === focusedEventId.value) || eventHistory.value[0];
+    if (event) view(event);
+  }
+  function startInvestigation() {
+    if (workspaceMode.value !== "guide") return;
+    if (historySession.value === "event") return;
+    if (!historySession.value) readingCameraInitialized = false;
+    const kind = INVESTIGATION_KINDS.includes(activeRecordKind.value)
+      ? activeRecordKind.value
+      : [lastInvestigationKind.value, ...INVESTIGATION_KINDS].find(
+          (value) => investigationHistory.value.some((event) => recordKindOf(event) === value),
+        ) || "survey";
+    cancelPendingRead();
+    activeRecordKind.value = kind;
+    lastInvestigationKind.value = kind;
+    historySession.value = "investigation";
+    const candidates = investigationHistory.value.filter((event) => recordKindOf(event) === kind);
+    const event = candidates.find((item) => item.id === focusedEventId.value) || candidates[0];
+    if (event) view(event);
   }
   async function locateFeature(feature) {
+    cancelPendingRead();
     const instance = mapRef.value,
       projectId = selectedId.value;
     mobileTab.value = "map";
@@ -272,6 +406,8 @@ export function useAtlasWorkspace() {
     );
   }
   function inspectFeature() {
+    if (workspaceMode.value !== "edit") return;
+    cancelPendingRead();
     activeEvent.value = null;
     mapMode.value = "browse";
     mobileTab.value = "map";
@@ -293,8 +429,11 @@ export function useAtlasWorkspace() {
   function annotationsSaved(items) {
     if (!items.length || items[0].project_id !== selectedId.value) return;
     featureRevision++;
-    features.value.push(...items);
-    showAnnotations.value = true;
+    const incoming = new Map(items.map((item) => [item.id, item]));
+    features.value = [
+      ...features.value.filter((feature) => !incoming.has(feature.id)),
+      ...incoming.values(),
+    ];
     annotationsPanelOpen.value = true;
   }
   function annotationsRemoved({ id, projectId }) {
@@ -336,10 +475,14 @@ export function useAtlasWorkspace() {
     features.value = [];
     activeEvent.value = null;
     focusedEventId.value = "";
-    tourOverview.value = false;
     filterCategory.value = "";
     filterFrom.value = "";
     filterTo.value = "";
+    activeRecordKind.value = "event";
+    lastInvestigationKind.value = "survey";
+    hiddenFeatureIds.value = [];
+    terrainMode.value = "2d";
+    showAllNames.value = false;
     mobileTab.value = "map";
     showAnnotations.value = false;
     mapMode.value = "browse";
@@ -357,6 +500,11 @@ export function useAtlasWorkspace() {
     }
   }
   function resetTransient() {
+    cancelPendingRead();
+    readingCameraInitialized = false;
+    historySession.value = null;
+    workspaceMode.value = "guide";
+    terrainMode.value = "2d";
     dialog.value?.close();
     deleteDialog.value?.close();
     exportDialog.value?.close();
@@ -364,7 +512,6 @@ export function useAtlasWorkspace() {
     deleteTarget.value = null;
     notice.value = "";
     focusedEventId.value = "";
-    tourOverview.value = false;
     annotationsPanelOpen.value = false;
     annotationDrawing.value = false;
   }
@@ -404,6 +551,9 @@ export function useAtlasWorkspace() {
     openForm("project");
   }
   function pickEvent() {
+    if (workspaceMode.value !== "edit") return;
+    cancelPendingRead();
+    terrainMode.value = "2d";
     mapRef.value?.stop();
     mapMode.value = "event";
     mobileTab.value = "map";
@@ -413,6 +563,8 @@ export function useAtlasWorkspace() {
     const wasActive = annotationDrawing.value;
     annotationDrawing.value = active;
     if (active) {
+      cancelPendingRead();
+      terrainMode.value = "2d";
       mapRef.value?.stop();
       mapMode.value = "browse";
       mobileTab.value = "map";
@@ -421,7 +573,10 @@ export function useAtlasWorkspace() {
     } else if (wasActive && selectedId.value) annotationsPanelOpen.value = true;
   }
   function fitProject() {
+    cancelPendingRead();
     if (!mapRef.value || !selected.value) return;
+    const instance = mapRef.value,
+      projectId = selectedId.value;
     const bounds = L.latLngBounds([[selected.value.lat, selected.value.lng]]);
     for (const event of events.value)
       if (typeof event.lat === "number" && typeof event.lng === "number")
@@ -436,14 +591,17 @@ export function useAtlasWorkspace() {
           })),
         ).getBounds(),
       );
-    mapRef.value.fitBounds(bounds, {
-      padding: [40, 40],
-      maxZoom: 15,
-      animate: false,
+    runCamera((current) => {
+      if (current !== instance || selectedId.value !== projectId) return;
+      current.fitBounds(bounds, {
+        padding: [40, 40],
+        maxZoom: 15,
+        animate: false,
+      });
     });
   }
   function openForm(kind) {
-    if (busy.value) return;
+    if (busy.value || (selectedId.value && workspaceMode.value !== "edit")) return;
     formGeneration++;
     photoBusy.value = false;
     editingId.value = "";
@@ -465,13 +623,17 @@ export function useAtlasWorkspace() {
       description.value = "";
       url.value = "";
       date.value = "";
+      time.value = "";
+      recordKind.value =
+        activeRecordKind.value === "all" ? "event" : activeRecordKind.value;
+      if (recordKind.value === "survey") category.value = "survey";
       photos.value = [];
     }
     dialog.value.showModal();
     nextTick(() => dialog.value.querySelector("input")?.focus());
   }
   function editRecord(kind, record) {
-    if (busy.value) return;
+    if (busy.value || workspaceMode.value !== "edit") return;
     openForm(kind);
     editingId.value = record.id;
     if (kind === "project") {
@@ -488,12 +650,27 @@ export function useAtlasWorkspace() {
       category.value = record.category || "other";
       source.value = record.source || "";
       photos.value = [...(record.photos || [])];
-      date.value = new Date(Date.parse(record.occurred_at) + 8 * 3600000)
-        .toISOString()
-        .slice(0, 16);
+      recordKind.value = recordKindOf(record);
+      if (!record.occurred_at || record.date_precision === "none") {
+        date.value = "";
+        time.value = "";
+      } else if (
+        record.date_precision === "date" ||
+        /^\d{4}-\d{2}-\d{2}$/.test(record.occurred_at)
+      ) {
+        date.value = record.occurred_at.slice(0, 10);
+        time.value = "";
+      } else {
+        const local = new Date(
+          Date.parse(record.occurred_at) + 8 * 3600000,
+        ).toISOString();
+        date.value = local.slice(0, 10);
+        time.value = local.slice(11, 16);
+      }
     }
   }
   function askDelete(kind, record) {
+    if (busy.value || workspaceMode.value !== "edit") return;
     deleteTarget.value = {
       kind,
       id: record.id,
@@ -517,6 +694,12 @@ export function useAtlasWorkspace() {
         if (selectedId.value === target.id) await goOverview();
       } else {
         events.value = events.value.filter((e) => e.id !== target.id);
+        featureRevision++;
+        features.value = features.value.map((feature) =>
+          feature.event_id === target.id
+            ? { ...feature, event_id: null }
+            : feature,
+        );
         if (activeEvent.value?.id === target.id) activeEvent.value = null;
       }
       deleteDialog.value.close();
@@ -631,10 +814,22 @@ export function useAtlasWorkspace() {
             item.id === p.id ? p : item,
           );
         else projects.value.push(p);
-        if (selectedId.value === fromRoute) await choose(p);
+        if (selectedId.value === fromRoute && !editingId.value) await choose(p);
       } else {
         // datetime-local is explicitly Taiwan time, independent of the visitor's time zone.
-        const occurred_at = new Date(`${date.value}:00+08:00`).toISOString();
+        if (time.value && !date.value)
+          throw new Error("填寫時間前請先選擇日期，或將時間留白。");
+        const date_precision = !date.value
+          ? "none"
+          : time.value
+            ? "datetime"
+            : "date";
+        const occurred_at =
+          date_precision === "none"
+            ? null
+            : date_precision === "date"
+              ? date.value
+              : new Date(`${date.value}T${time.value}:00+08:00`).toISOString();
         if (!targetProjectId) throw new Error("請先建立並選擇地區專案");
         const saved = await api(
           editingId.value
@@ -655,6 +850,8 @@ export function useAtlasWorkspace() {
               source: source.value,
               description: description.value,
               occurred_at,
+              date_precision,
+              record_kind: recordKind.value,
               url: url.value,
               photos: photos.value,
               token: token.value,
@@ -666,7 +863,13 @@ export function useAtlasWorkspace() {
           events.value = [
             ...events.value.filter((e) => e.id !== saved.id),
             saved,
-          ].sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
+          ];
+          const wasReading = activeEvent.value?.id === saved.id;
+          if (wasReading && recordKindOf(saved) !== activeRecordKind.value)
+            closeReader();
+          if (activeRecordKind.value !== "all")
+            setRecordKind(recordKindOf(saved));
+          if (wasReading) view(saved);
         }
       }
       dialog.value.close();
@@ -679,13 +882,34 @@ export function useAtlasWorkspace() {
       busy.value = false;
     }
   }
-  function view(event) {
-    if (event.project_id !== selectedId.value) return;
-    locateEvent(event);
+  async function view(event) {
+    if (!event || event.project_id !== selectedId.value ||
+      !events.value.some((item) => item.id === event.id)) return;
+    if (workspaceMode.value !== "guide") {
+      focusedEventId.value = event.id;
+      scrollFocusedCard();
+      return;
+    }
+    const kind = recordKindOf(event), session = kind === "event" ? "event" : "investigation";
+    if (historySession.value && historySession.value !== session) return;
+    if (!historySession.value) readingCameraInitialized = false;
+    const zoom = preferredReadingZoom();
+    cancelPendingRead();
+    activeRecordKind.value = kind;
+    if (INVESTIGATION_KINDS.includes(kind)) lastInvestigationKind.value = kind;
+    historySession.value = session;
+    if (!historyEvents.value.some((item) => item.id === event.id)) return;
+    pendingEvent.value = event;
     readerWide.value = false;
-    activeEvent.value = event;
+    const version = readGeneration, projectId = selectedId.value;
+    const arrived = await locateEvent(event, { zoom });
+    if (version !== readGeneration || selectedId.value !== projectId ||
+      pendingEvent.value?.id !== event.id) return;
+    pendingEvent.value = null;
+    if (arrived) activeEvent.value = events.value.find((item) => item.id === event.id) || null;
   }
   function askExport() {
+    if (workspaceMode.value !== "edit") return;
     exportError.value = "";
     exportDialog.value.showModal();
   }
@@ -729,7 +953,6 @@ export function useAtlasWorkspace() {
       !items.some((event) => event.id === focusedEventId.value)
     ) {
       focusedEventId.value = "";
-      tourOverview.value = false;
     }
   });
   watch(mobileTab, async () => {
@@ -757,6 +980,7 @@ export function useAtlasWorkspace() {
     }, 15000);
   });
   onBeforeUnmount(() => {
+    cancelPendingRead();
     previewMap?.remove();
     clearInterval(timer);
     window.removeEventListener("hashchange", syncRoute);
@@ -767,6 +991,30 @@ export function useAtlasWorkspace() {
   return {
     projects,
     events,
+    activeRecordKind,
+    workspaceMode,
+    setWorkspaceMode,
+    modeSwitchDisabled,
+    historyEvents,
+    eventHistory,
+    investigationHistory,
+    pendingEvent,
+    historySession,
+    exitHistory,
+    startEventHistory,
+    recordKind,
+    time,
+    kindEvents,
+    kindCounts,
+    setRecordKind,
+    showAllNames,
+    followAnnotations,
+    hiddenFeatureIds,
+    displayFeatures,
+    toggleFeature,
+    terrainMode,
+    closeReader,
+    selectGifs,
     selectedId,
     features,
     mapRef,
@@ -782,7 +1030,6 @@ export function useAtlasWorkspace() {
     setExternalOpacity,
     retryExternalLayer,
     focusedEventId,
-    tourOverview,
     busy,
     loading,
     error,
@@ -831,9 +1078,8 @@ export function useAtlasWorkspace() {
     dateFormat,
     canSubmit,
     locateEvent,
-    selectTourEvent,
     readTourEvent,
-    overviewEvents,
+    startInvestigation,
     locateFeature,
     inspectFeature,
     choose,

@@ -1,6 +1,7 @@
 <script setup>
+import { computed } from "vue";
 import { useWorkspace } from "../composables/workspaceContext";
-import { EVENT_TYPES } from "../../shared/records";
+import { RECORD_KINDS } from "../../shared/records";
 import Challenge from "./Challenge.vue";
 const {
   dialog,
@@ -14,7 +15,9 @@ const {
   projects,
   eventProjectId,
   date,
-  category,
+  time,
+  recordKind,
+  selectGifs,
   title,
   crs,
   lat,
@@ -37,6 +40,13 @@ const {
   selectPhotos,
   photoSource,
 } = useWorkspace();
+const editorHeading = computed(() => {
+  if (formKind.value === "project")
+    return (editingId.value ? "編輯" : "建立") + "地區專案";
+  if (recordKind.value === "event")
+    return editingId.value ? "編輯事件" : "新增時間軸事件";
+  return (editingId.value ? "編輯" : "新增") + RECORD_KINDS[recordKind.value];
+});
 </script>
 
 <template>
@@ -48,15 +58,7 @@ const {
     <form @submit.prevent="save">
       <div class="dialog-heading">
         <div>
-          <h2>
-            {{
-              formKind === "project"
-                ? (editingId ? "編輯" : "建立") + "地區專案"
-                : editingId
-                  ? "編輯事件"
-                  : "新增時間軸事件"
-            }}
-          </h2>
+          <h2>{{ editorHeading }}</h2>
         </div>
         <button
           type="button"
@@ -83,24 +85,26 @@ const {
             建立地區
           </button>
         </p>
+        <label
+          >資料分類<select v-model="recordKind" aria-label="資料分類">
+            <option
+              v-for="(label, key) in RECORD_KINDS"
+              :key="key"
+              :value="key"
+            >
+              {{ label }}
+            </option>
+          </select></label
+        >
         <div class="field-row event-metadata-row">
+          <label>日期（選填）<input v-model="date" type="date" /></label>
           <label
-            >事件時間（臺灣 UTC+8）<input
-              v-model="date"
-              type="datetime-local"
-              required /></label
-          ><label
-            >事件類型<select v-model="category">
-              <option
-                v-for="(label, key) in EVENT_TYPES"
-                :key="key"
-                :value="key"
-              >
-                {{ label }}
-              </option>
-            </select></label
-          >
+            >時間（選填，臺灣 UTC+8）<input v-model="time" type="time"
+          /></label>
         </div>
+        <p class="hint">
+          只有日期時請將時間留白；未記錄日期的調查或分析資料可兩欄皆留白。
+        </p>
         <label
           >事件名稱<input
             v-model="title"
@@ -108,9 +112,6 @@ const {
             maxlength="160"
             placeholder="這個時間，發生了什麼？"
         /></label>
-        <p v-if="category === 'rainfall'" class="hint">
-          雨量站可直接以站名建立事件，並填入該站座標；雨量數值與觀測時段可記在敘述中。
-        </p>
         <p class="coordinate-heading">事件座標</p>
         <p class="hint">
           預填所屬地點座標，可修改為實際位置；兩欄留白則沿用地點。
@@ -201,8 +202,8 @@ const {
             v-model="url"
             type="url"
             maxlength="2048"
-            pattern="https://.*"
-            placeholder="https://..."
+            pattern="https?://.*"
+            placeholder="https://... 或 http://..."
         /></label>
         <label
           >上傳照片（最多 5 張）<input
@@ -215,6 +216,14 @@ const {
         <p class="hint">
           JPEG、PNG、WebP，原始照片每張 10 MB 內；自動縮圖後上傳，網址可留白。
         </p>
+        <label
+          >上傳 GIF 動畫<input
+            type="file"
+            accept="image/gif"
+            :disabled="photoBusy || busy"
+            @change="selectGifs"
+        /></label>
+        <p class="hint">GIF 保留動畫，單檔 1 MB 內；與照片合計最多 5 張。</p>
         <p v-if="photoBusy" role="status">正在處理照片…</p>
         <div class="photo-thumbnails">
           <figure v-for="(photo, index) in photos" :key="photo">

@@ -4,40 +4,59 @@
 
 ## 執行方式
 
-Vue 3 + Vite + Tailwind CSS 提供前端。Node.js 原生 HTTP server 與 Cloudflare Worker 共用同一套 API、輸入驗證及業務邏輯，沒有第二套 CRUD 或權限規則。Node.js 可獨立執行及部署；來源正式站使用 GitHub Pages + Cloudflare Workers / D1；這份新專案不包含或連接其正式資料。
+Vue 3 + Vite + Tailwind CSS提供前端；元件script/template與CSS分開，元件專屬CSS透過Vue SFC的style src引用，原有scoped/global作用域不變。
+
+Node.js以Express 5提供真正的Router、middleware及靜態檔服務。Cloudflare保留Fetch入口；兩者讀同一份路由manifest並呼叫相同控制器、業務服務、驗證及資料庫adapter，不另寫第二套CRUD。Node SQLite與Cloudflare D1仍是可選的獨立部署資料來源；不因更換HTTP框架搬移正式資料。
 
 ```mermaid
 flowchart LR
-    UI[Vue 3 元件與 Tailwind] --> Services[API services]
-    Services --> Node[Node.js HTTP adapter]
-    Services --> Worker[Cloudflare Worker adapter]
-    Node --> App[共用 API application]
-    Worker --> App
-    App --> SQLite[Node SQLite adapter]
-    App --> D1[Cloudflare D1]
-    UI --> KML[KML / KMZ 交換模組]
+    UI[Vue元件] --> FE[前端API Service]
+    CSS[元件CSS / tokens] --> UI
+    FE --> Express[Express Router / Node]
+    FE --> Worker[Worker Fetch入口]
+    Routes[共享路由manifest] --> Express
+    Routes --> Worker
+    Express --> Controllers[共享Controllers]
+    Worker --> Controllers
+    Controllers --> Middleware[驗證 / 權限 / 輸入規則]
+    Controllers --> Services[業務Services]
+    Services --> SQLite[SQLite adapter]
+    Services --> D1[D1 binding]
 ```
 
 ## 檔案職責
 
-| 目錄 | 職責 |
+| 目錄／檔案 | 職責 |
 | --- | --- |
-| `src/App.vue` | 組合總覽、專案工作區、對話框及圖層入口 |
-| `src/components/` | 時間軸、閱讀器、表單、地圖圖層及標註等畫面 |
-| `src/composables/useAtlasWorkspace.js` | 專案路由、資料同步、表單儲存及事件導覽的協調 |
-| `src/composables/useProjectMap.js` | 專案 Leaflet 地圖、標記與尺寸／生命週期管理 |
-| `src/composables/workspaceContext.js` | 單一工作區內的 Vue provide / inject 狀態，不使用跨頁隱含單例 |
-| `src/services/api.js` | API 與媒體 URL、分頁讀取 |
-| `src/lib/` | 時間排序、媒體辨識及地圖共用控制 |
-| `src/styles/` | Tailwind、設計 token、基礎控制、工作區及閱讀樣式 |
-| `shared/` | 跨前後端幾何驗證、事件類型、KML / KMZ 格式 |
-| `server/app.js` | 兩個 runtime 共用的 API application |
-| `server/node.js` | Node HTTP／靜態檔入口、設定與請求上限 |
-| `server/database.js` | SQLite migration、D1 相容參數綁定介面及原子交易 |
-| `server/public-fetch.js` | Node 公開 HTTPS transport，DNS 驗證後固定 IP 連線 |
-| `worker/index.js` | Cloudflare 正式部署入口 |
-| `migrations/` | 共用的資料表版本變更，不重建既有資料 |
-| `tests/` | 權限、驗證、格式、Node HTTP、串流與瀏覽器流程 |
+| src/App.vue | 畫面組合與共用工作區提供者 |
+| src/components/ | Vue template/script，元件style引用外部CSS |
+| src/composables/ | 專案路由、資料同步、表單、地圖與導覽協調 |
+| src/services/api.js | 前端API、媒體URL與分頁讀取 |
+| src/styles/ | Tailwind、tokens、基礎／版面／閱讀樣式 |
+| src/styles/components/ | 單一元件的外部CSS，scoped語意保留 |
+| server/node.js | 設定讀取、HTTP server啟停與DB生命週期 |
+| server/express-app.js | 可測試Express app factory、middleware與靜態網站 |
+| server/routes/express.js | 用Express Router逐一註冊共享路由 |
+| server/routes/api.js | method/path/handler及原始路徑識別碼匹配規則 |
+| server/controllers/ | HTTP輸入／回應、呼叫驗證與業務服務 |
+| server/services/ | 專案、事件、標註、媒體業務與參數化DB操作 |
+| server/middleware/ | 共用context、CORS/OPTIONS、admin/challenge、body及JSON錯誤 |
+| server/adapters/ | Express Node request與Web Request/Response串流橋接 |
+| server/app.js | 不依賴Express的薄Fetch dispatcher，供Worker使用 |
+| server/database.js | SQLite migrations與原子batch，提供與D1相同介面 |
+| server/validation.js / shared/ | 跨後端輸入、幾何、GIF與交換格式驗證 |
+| server/remote-media.js / public-fetch.js / geology.js | 外部媒體與官方圖例服務、安全transport |
+| worker/index.js | Cloudflare發佈入口，不引入Node或Express套件 |
+| migrations/ | 既有資料表版本變更，不重建資料 |
+
+## 請求流程
+
+1. Node建立固定PUBLIC_URL context；只沿用原始request的path/query，Host或forwarded header不能改變origin。
+2. Express `/api` Router沿共用規則處理Origin/OPTIONS與原始路徑，再進精確API路由；控制器負責admin、JSON、輸入與必要的網站驗證。
+3. Service處理持久保存與交易，Controller回Web Response，由Node橋接器以串流回Express response；Worker直接回同一Response。
+4. API錯誤統一為安全JSON，未知例外不回傳stack；Node靜態檔僅限建置目錄。Node body硬上限與各共用路由上限分別保持既有413／400語意。
+
+前端指令與API URL不變。Express是Node的實際執行框架；Workers不需要也不會模擬Express。兩種執行方式的HTTP契約由同一套測試驗證。
 
 ## 介面規則
 
@@ -49,7 +68,7 @@ flowchart LR
 
 標註 UI 使用 KML 與 KMZ；API 內部維持既有 GeoJSON 幾何，既有資料無須轉檔或重建。KML 2 MB、KMZ 5 MB，ZIP 最多 32 條目、解壓最多 8 MB；單次最多 100 筆、每筆 2000 座標、總 10000 座標，轉換後 API 資料最多 480 KB。先預覽名稱與類型，通過管理員與網站驗證才儲存。
 
-保留名稱、說明、Point、LineString、Polygon 及內環。MultiGeometry 拆成編號圖卡。匯出校正 KML 外框／內環方向，不改寫資料。高程、樣式及附件不匯入；NetworkLink、Overlay、Model、Track、Tour 等整份拒絕，不默默遺失圖層，也不下載外部資源。DTD、自訂實體、損壞或不安全的 ZIP 路徑、壓縮炸彈均拒絕。
+保留名稱、說明、Point、LineString、Polygon 及內環。MultiGeometry 拆成編號圖卡。匯出校正 KML 外框／內環方向，不改寫資料。支援本地Style／StyleMap及平台自訂樣式欄位；匯入時清除外部事件關聯，避免連到其他專案。高程及附件不匯入；NetworkLink、Overlay、Model、Track、Tour 等整份拒絕，不默默遺失圖層，也不下載外部資源。DTD、自訂實體、損壞或不安全的 ZIP 路徑、壓縮炸彈均拒絕。
 
 匯出涵蓋整個專案的有效標註，不受單次匯入筆數限制；超過匯入上限的大檔再匯入時需先分批。專案 JSON 是完整紀錄備份，與地圖標註 KML／KMZ 交換分開。
 

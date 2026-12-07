@@ -103,7 +103,7 @@ test("annotations use clear filled symbols and information cards separate from c
     ).toBeVisible();
     await expect(
       card.getByText("地圖標註 · 點", { exact: true }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await expect(card.locator("time")).toHaveCount(0);
     await expect(
       page

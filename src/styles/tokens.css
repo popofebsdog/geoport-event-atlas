@@ -23,3 +23,34 @@
   color: var(--ink);
   background: var(--color-canvas);
 }
+
+:root {
+  color-scheme: light;
+  --surface-soft: #f1f3f6;
+  --control-border: #cbd0d8;
+  --hover: #edf2f9;
+  --selection: #f0f5ff;
+  --selection-line: #80a9e8;
+  --map-empty: #e4e9ea;
+  --on-accent: #fff;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-ink: #eceff3;
+  --color-muted: #b4bcc8;
+  --color-brand: #8ab4f8;
+  --color-panel: #1f1f1f;
+  --color-canvas: #181818;
+  --color-outline: #41464f;
+  --surface: #1f1f1f;
+  --surface-soft: #272727;
+  --control-border: #5f6875;
+  --line: #41464f;
+  --hover: #313131;
+  --tint: #233550;
+  --selection: #20324d;
+  --selection-line: #8ab4f8;
+  --danger: #ffb4ab;
+  --on-accent: #10213b;
+  --map-empty: #272727;
+}

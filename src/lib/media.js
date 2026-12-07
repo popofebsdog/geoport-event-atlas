@@ -1,3 +1,4 @@
+import { validateGifBytes } from "../../shared/gif.js";
 export function linkedMedia(value) {
   if (!value) return { kind: "none", src: "" };
   let url;
@@ -6,8 +7,14 @@ export function linkedMedia(value) {
   } catch {
     return { kind: "none", src: "" };
   }
-  if (url.protocol !== "https:" || url.username || url.password)
+  if (
+    !["https:", "http:"].includes(url.protocol) ||
+    url.username ||
+    url.password
+  )
     return { kind: "none", src: "" };
+  if (url.protocol === "http:")
+    return { kind: "external", reason: "http", src: url.href };
   if (url.hostname === "den.ncdr.nat.gov.tw")
     return { kind: "external", src: url.href };
   if (url.hostname === "drive.google.com") {
@@ -64,4 +71,15 @@ export async function preparePhoto(file) {
   } finally {
     bitmap.close();
   }
+}
+
+export async function prepareGif(file) {
+  if (file.type !== "image/gif") throw new Error("請選擇 GIF 動畫");
+  if (file.size > 1024 * 1024) throw new Error("GIF 動畫需在 1 MB 內");
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  validateGifBytes(bytes);
+  let binary = "";
+  for (let start = 0; start < bytes.length; start += 8192)
+    binary += String.fromCharCode(...bytes.subarray(start, start + 8192));
+  return "data:image/gif;base64," + btoa(binary);
 }

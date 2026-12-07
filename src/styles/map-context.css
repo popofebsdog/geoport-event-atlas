@@ -1,0 +1,154 @@
+.event-pin[data-record-kind],
+.event-pin[data-record-kind].focused {
+  position: relative;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  isolation: isolate;
+  line-height: 28px;
+}
+.event-pin[data-record-kind]::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  background: var(--record-color);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 2px 6px #20212455;
+  z-index: -1;
+}
+.event-pin[data-shape="square"]::before {
+  border-radius: 4px;
+}
+.event-pin[data-shape="diamond"]::before {
+  border-radius: 3px;
+  transform: rotate(45deg);
+  inset: 3px;
+}
+.event-pin[data-shape="triangle"]::before {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  inset: 0;
+}
+.event-pin[data-record-kind].focused {
+  filter: drop-shadow(0 0 4px var(--record-color));
+}
+.event-pin[data-record-kind].inherited::before {
+  border-style: dashed;
+}
+.event-pin[data-record-kind].shared {
+  line-height: 32px;
+}
+.map-north-control {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-height: 64px;
+  background: #ffffffed;
+  border: 1px solid #d5d9e0;
+  border-radius: 10px;
+  color: #344054;
+  font: 600 12px sans-serif;
+  box-shadow: 0 2px 8px #20212420;
+}
+.annotation-layer-options {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 12px;
+  padding-left: 12px;
+  border-left: 2px solid #e5e7eb;
+}
+.annotation-layer-options label,
+.map-name-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 13px;
+}
+.annotation-visibility-list {
+  max-height: 180px;
+  overflow: auto;
+}
+.annotation-visibility-list label {
+  overflow-wrap: anywhere;
+}
+.map-view-options {
+  border: 0;
+  padding: 0;
+  margin-top: 16px;
+}
+.layer-source-note {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #596273;
+  margin: 8px 0;
+}
+.geology-legend {
+  margin-top: 12px;
+  border-top: 1px solid #d5d9e0;
+  padding-top: 12px;
+  font-size: 12px;
+}
+.geology-legend h3 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+.geology-legend ul {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  max-height: 240px;
+  overflow: auto;
+}
+.geology-legend li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 0;
+}
+.geology-legend img {
+  width: 48px;
+  height: 34px;
+  object-fit: contain;
+  border: 1px solid #e5e7eb;
+}
+.geology-legend small {
+  display: block;
+  color: #667085;
+}
+.geology-legend button {
+  min-height: 44px;
+  padding: 8px;
+  color: #175cd3;
+}
+#map .leaflet-zoom-anim .leaflet-zoom-animated {
+  transition-duration: var(--atlas-zoom-duration, 250ms);
+}
+/* Keep the Reader's short mobile map controls independent of category icons. */
+@media (max-width: 700px) {
+  .project-workspace.has-reader .map-north-control {
+    min-height: 44px;
+    font-size: 10px;
+    line-height: 12px;
+  }
+  .project-workspace.has-reader .map-north-control svg {
+    width: 16px;
+    height: 22px;
+  }
+  .project-workspace.has-reader .leaflet-control-scale {
+    position: absolute;
+    left: 60px;
+    bottom: 48px;
+    margin: 0;
+  }
+}
+
+/* Leaflet and theme rules must use the same foreground/background pair. */
+.leaflet-control-zoom.leaflet-bar a:not(.leaflet-disabled) {
+  background: var(--surface, #fff);
+  color: var(--ink, #202124);
+}

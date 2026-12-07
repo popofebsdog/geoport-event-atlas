@@ -4,6 +4,7 @@ import {
   readAnnotations,
   featureCollection,
   GEOMETRY_LABELS,
+  normalizeAnnotationStyle,
 } from "./annotations.js";
 
 export const LIMITS = Object.freeze({
@@ -63,6 +64,72 @@ function text(node, name) {
   const found = children(node, name);
   if (found.length > 1) throw new Error(`KML ${name} 不可重複`);
   return found[0]?.textContent || "";
+}
+
+function kmlStyle(node) {
+  const result = {};
+  const color = (value, colorKey, opacityKey) => {
+    if (!/^[a-f0-9]{8}$/i.test(value)) throw new Error("KML 樣式顏色無效");
+    result[colorKey] =
+      "#" + value.slice(6, 8) + value.slice(4, 6) + value.slice(2, 4);
+    result[opacityKey] = parseInt(value.slice(0, 2), 16) / 255;
+  };
+  for (const line of children(node, "LineStyle")) {
+    const value = text(line, "color").trim(),
+      width = text(line, "width").trim();
+    if (value) color(value, "color", "opacity");
+    if (width) result.weight = Number(width);
+  }
+  for (const poly of children(node, "PolyStyle")) {
+    const value = text(poly, "color").trim();
+    if (value) color(value, "fillColor", "fillOpacity");
+    if (text(poly, "fill").trim() === "0") result.fillOpacity = 0;
+    if (text(poly, "outline").trim() === "0") result.opacity = 0;
+  }
+  return result;
+}
+
+function placemarkStyle(placemark, styles) {
+  const resolve = (reference, seen = new Set()) => {
+    if (!reference.startsWith("#") || reference.length < 2)
+      throw new Error("KML 不接受外部樣式網址");
+    if (seen.has(reference) || seen.size >= 8)
+      throw new Error("KML 樣式參照循環或過深");
+    seen.add(reference);
+    const node = styles.get(reference.slice(1));
+    if (!node) throw new Error("KML 樣式參照不存在");
+    if (node.localName === "Style") return kmlStyle(node);
+    const normal = children(node, "Pair").filter(
+      (pair) => text(pair, "key").trim() === "normal",
+    );
+    if (normal.length !== 1)
+      throw new Error("KML StyleMap 需有唯一 normal 樣式");
+    const inline = children(normal[0], "Style");
+    if (inline.length > 1) throw new Error("KML 樣式不可重複");
+    return inline.length
+      ? kmlStyle(inline[0])
+      : resolve(text(normal[0], "styleUrl").trim(), seen);
+  };
+  const reference = text(placemark, "styleUrl").trim();
+  let style = reference ? resolve(reference) : {};
+  const inline = children(placemark, "Style");
+  if (inline.length > 1) throw new Error("KML 樣式不可重複");
+  if (inline.length) style = { ...style, ...kmlStyle(inline[0]) };
+  let custom;
+  for (const extended of children(placemark, "ExtendedData"))
+    for (const data of children(extended, "Data")) {
+      if (data.getAttribute("name") !== "geoport:style") continue;
+      if (custom !== undefined) throw new Error("KML 自訂樣式不可重複");
+      const value = text(data, "value");
+      if (value.length > 2048) throw new Error("KML 自訂樣式過大");
+      try {
+        custom = JSON.parse(value);
+      } catch {
+        throw new Error("KML 自訂樣式 JSON 無效");
+      }
+      custom = normalizeAnnotationStyle(custom);
+    }
+  return normalizeAnnotationStyle(custom ?? style);
 }
 
 function coordinates(node) {
@@ -143,6 +210,7 @@ export function readKml(source) {
   if (root?.localName !== "kml" || !namespaces.has(namespace))
     throw new Error("KML 根元素或命名空間不正確");
   const placemarks = [],
+    styles = new Map(),
     stack = [[root, 0]];
   while (stack.length) {
     const [node, depth] = stack.pop();
@@ -157,6 +225,15 @@ export function readKml(source) {
     )
       throw new Error("KML 幾何命名空間不正確");
     if (node.localName === "Placemark") placemarks.push(node);
+    if (
+      ["Style", "StyleMap"].includes(node.localName) &&
+      (node.namespaceURI || "") === namespace &&
+      node.hasAttribute("id")
+    ) {
+      const id = node.getAttribute("id");
+      if (!id || styles.has(id)) throw new Error("KML 樣式 ID 不可空白或重複");
+      styles.set(id, node);
+    }
     for (const child of elements(node).reverse())
       stack.push([child, depth + 1]);
   }
@@ -170,7 +247,8 @@ export function readKml(source) {
         "KML Placemark 需要唯一幾何；多種幾何請放入 MultiGeometry",
       );
     const parts = geometries(shapes[0]),
-      description = text(placemark, "description");
+      description = text(placemark, "description"),
+      style = placemarkStyle(placemark, styles);
     const name =
       text(placemark, "name").trim() || `${GEOMETRY_LABELS[parts[0].type]}標註`;
     parts.forEach((geometry, index) =>
@@ -180,6 +258,8 @@ export function readKml(source) {
           name:
             parts.length > 1 ? `${name} · ${index + 1}/${parts.length}` : name,
           description,
+          style,
+          event_id: null,
         },
         geometry,
       }),
@@ -215,6 +295,22 @@ export function writeKml(features) {
     const placemark = add(document, "Placemark");
     add(placemark, "name", row.name);
     add(placemark, "description", row.description);
+    const style = add(placemark, "Style"),
+      color = (hex, opacity) =>
+        Math.round(opacity * 255)
+          .toString(16)
+          .padStart(2, "0") +
+        hex.slice(5, 7) +
+        hex.slice(3, 5) +
+        hex.slice(1, 3),
+      lineStyle = add(style, "LineStyle"),
+      polyStyle = add(style, "PolyStyle");
+    add(lineStyle, "color", color(row.style.color, row.style.opacity));
+    add(lineStyle, "width", String(row.style.weight));
+    add(polyStyle, "color", color(row.style.fillColor, row.style.fillOpacity));
+    const custom = add(add(placemark, "ExtendedData"), "Data");
+    custom.setAttribute("name", "geoport:style");
+    add(custom, "value", JSON.stringify(row.style));
     const shape = add(placemark, row.geometry.type);
     add(shape, "altitudeMode", "clampToGround");
     const coordinateText = (points) =>

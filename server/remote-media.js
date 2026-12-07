@@ -47,10 +47,19 @@ function publicURL(value, blockedHost) {
 }
 async function remote(
   value,
-  { method = "HEAD", range, blockedHost, publicFetch = fetch } = {},
+  {
+    method = "HEAD",
+    range,
+    blockedHost,
+    publicFetch = fetch,
+    signal: callerSignal,
+  } = {},
 ) {
   let url = publicURL(value, blockedHost);
-  const signal = AbortSignal.timeout(12000);
+  const deadline = AbortSignal.timeout(12000);
+  const signal = callerSignal
+    ? AbortSignal.any([callerSignal, deadline])
+    : deadline;
   for (let redirects = 0; redirects < 4; redirects++) {
     const headers = new Headers({
       Accept: "application/pdf,image/*,text/html;q=0.8,*/*;q=0.5",
@@ -73,6 +82,14 @@ async function remote(
 }
 
 export async function inspectMedia(value, blockedHost, publicFetch = fetch) {
+  let source;
+  try {
+    source = new URL(value);
+  } catch {
+    /* publicURL reports the invalid source below. */
+  }
+  if (source?.protocol === "http:" && !source.username && !source.password)
+    return { kind: "external", reason: "http", verified: true };
   let response = await remote(value, { blockedHost, publicFetch });
   if ([403, 405, 501].includes(response.status)) {
     await response.body?.cancel();
@@ -112,6 +129,7 @@ export async function pdfResponse(
     range,
     blockedHost: new URL(request.url).hostname,
     publicFetch,
+    signal: request.signal,
   });
   if (response.status === 416) {
     await response.body?.cancel();

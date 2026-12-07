@@ -1,3 +1,6 @@
+import { enterEditMode } from "./support/records";
+import { historyCard } from "./support/records";
+import { fillRecordDate } from "./support/forms";
 import { API_BASE, UI_ORIGIN } from "./support/api";
 import { openAnnotations } from "./support/maps";
 import { test, expect } from "@playwright/test";
@@ -191,9 +194,8 @@ test("overview and project maps are separate, deep links survive reload and hist
     await expect(
       page.locator('.leaflet-marker-icon[title="兩層測試 B"]'),
     ).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: /兩層測試 B事件.*查看紀錄/ }),
-    ).toHaveCount(0);
+    await expect(historyCard(page, "兩層測試 B事件")).toHaveCount(0);
+    await enterEditMode(page);
     await page
       .getByRole("button", { name: "＋ 新增事件", exact: true })
       .click();
@@ -203,42 +205,37 @@ test("overview and project maps are separate, deep links survive reload and hist
     await expect(page.locator("#overview-map")).toBeVisible();
     await page.goForward();
     await page.reload();
-    await expect(
-      page.getByRole("button", { name: /兩層測試 A事件.*查看紀錄/ }),
-    ).toBeVisible();
+    await expect(historyCard(page, "兩層測試 A事件")).toBeVisible();
     await page
       .getByRole("button", { name: "所有地區專案", exact: true })
       .click();
     await expect(page.locator("#overview-map")).toBeVisible();
     await page.getByRole("button", { name: /● 兩層測試 B/ }).click();
-    await expect(
-      page.getByRole("button", { name: /兩層測試 B事件.*查看紀錄/ }),
-    ).toBeVisible();
+    await expect(historyCard(page, "兩層測試 B事件")).toBeVisible();
     await expect(
       page.locator('.leaflet-marker-icon[title="事件：兩層測試 A事件"]'),
     ).toHaveCount(0);
     await page.goBack();
     await expect(page.locator("#overview-map")).toBeVisible();
     await page.goForward();
-    await expect(
-      page.getByRole("button", { name: /兩層測試 B事件.*查看紀錄/ }),
-    ).toBeVisible();
+    await expect(historyCard(page, "兩層測試 B事件")).toBeVisible();
     await expect(page.getByLabel("顯示事件圖層")).toHaveCount(0);
     await expect(
       page.locator('.leaflet-marker-icon[title="事件：兩層測試 B事件"]'),
     ).toBeVisible();
     await page.getByRole("button", { name: "地圖圖層", exact: true }).click();
+    await page.getByRole("tab", { name: "標註", exact: true }).click();
     await page.getByLabel("顯示標註圖層").check();
     expect(await page.locator(".annotation-layer").count()).toBe(1);
     await page
       .getByRole("button", { name: "關閉圖層選單", exact: true })
       .click();
     await page.setViewportSize({ width: 390, height: 844 });
+    await enterEditMode(page);
     await page.getByRole("button", { name: "時間軸", exact: true }).click();
-    await expect(
-      page.getByRole("button", { name: /兩層測試 B事件.*查看紀錄/ }),
-    ).toBeVisible();
+    await expect(page.locator(".timeline-management > summary")).toBeVisible();
     await page.getByRole("button", { name: "地圖", exact: true }).click();
+    await expect(historyCard(page, "兩層測試 B事件")).toBeVisible();
     await expect(page.locator("#map")).toBeVisible();
     expect(
       await page.evaluate(
@@ -287,11 +284,12 @@ test("a delayed event save does not navigate back or insert its record into anot
       await route.continue();
     });
     await page.goto(`/#/projects/${projects[0].id}`);
+    await enterEditMode(page);
     await page
       .getByRole("button", { name: "＋ 新增事件", exact: true })
       .click();
     await page.getByLabel("事件名稱", { exact: true }).fill("留在 A 的事件");
-    await page.getByLabel("事件時間（臺灣 UTC+8）").fill("2026-11-19T15:00");
+    await fillRecordDate(page, "2026-11-19T15:00");
     await page
       .locator("dialog[open]")
       .getByLabel("管理員金鑰", { exact: true })
@@ -317,9 +315,7 @@ test("a delayed event save does not navigate back or insert its record into anot
       "false",
     );
     await expect(page).toHaveURL(new RegExp(`#/projects/${projects[1].id}$`));
-    await expect(
-      page.getByRole("button", { name: /留在 A 的事件.*查看紀錄/ }),
-    ).toHaveCount(0);
+    await expect(historyCard(page, "留在 A 的事件")).toHaveCount(0);
     const saved = await request
       .get(`${API_BASE}/api/projects/${projects[0].id}/events`)
       .then((r) => r.json());
@@ -358,6 +354,7 @@ test("photos being prepared in one project cannot enter a new form after navigat
     await page.route("**/tile.openstreetmap.org/**", (r) => r.abort());
     await page.route("**/services.arcgisonline.com/**", (r) => r.abort());
     await page.goto(`/#/projects/${projects[0].id}`);
+    await enterEditMode(page);
     await page
       .getByRole("button", { name: "＋ 新增事件", exact: true })
       .click();
@@ -368,18 +365,17 @@ test("photos being prepared in one project cannot enter a new form after navigat
       c.getContext("2d").fillRect(0, 0, 40, 30);
       return c.toDataURL().split(",")[1];
     });
-    await page
-      .getByLabel("上傳照片（最多 5 張）")
-      .setInputFiles({
-        name: "pending.png",
-        mimeType: "image/png",
-        buffer: Buffer.from(png, "base64"),
-      });
+    await page.getByLabel("上傳照片（最多 5 張）").setInputFiles({
+      name: "pending.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(png, "base64"),
+    });
     await expect(page.getByText("正在處理照片…")).toBeVisible();
     await page.evaluate(
       (id) => (window.location.hash = `/projects/${id}`),
       projects[1].id,
     );
+    await enterEditMode(page);
     await page
       .getByRole("button", { name: "＋ 新增事件", exact: true })
       .click();

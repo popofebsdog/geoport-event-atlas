@@ -22,11 +22,11 @@ test("direct image links use image rendering, including query strings", () => {
     "image",
   );
   assert.equal(linkedMedia("https://example.com/article").kind, "web");
+  assert.equal(linkedMedia("http://example.com/a.png").kind, "external");
   for (const url of [
     "",
     "invalid",
     "javascript:alert(1)",
-    "http://example.com/a.png",
     "https://user:pass@example.com",
   ])
     assert.equal(linkedMedia(url).kind, "none");

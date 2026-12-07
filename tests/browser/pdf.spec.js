@@ -1,3 +1,4 @@
+import { readRecord } from "./support/records";
 import { API_BASE, UI_ORIGIN } from "./support/api";
 import { test, expect } from "@playwright/test";
 const headers = {
@@ -43,7 +44,7 @@ test("PDF preview detects opaque links, opens the requested page and supports pa
     await page.route("**/tile.openstreetmap.org/**", (r) => r.abort());
     await page.route("**/services.arcgisonline.com/**", (r) => r.abort());
     await page.goto(`/#/projects/${project.id}`);
-    await page.getByRole("button", { name: /PDF 專用預覽.*查看紀錄/ }).click();
+    await readRecord(page, "PDF 專用預覽");
     const canvas = page.getByRole("img", { name: "PDF 第 2 頁", exact: true });
     await expect(canvas).toBeVisible();
     await expect(page.getByLabel("PDF 頁碼")).toHaveValue("2");
@@ -126,7 +127,7 @@ test("failed PDF reads show a retry and the original file instead of an endless 
     await page.route("**/tile.openstreetmap.org/**", (r) => r.abort());
     await page.route("**/services.arcgisonline.com/**", (r) => r.abort());
     await page.goto(`/#/projects/${project.id}`);
-    await page.getByRole("button", { name: /PDF 重試.*查看紀錄/ }).click();
+    await readRecord(page, "PDF 重試");
     await expect(
       page.getByRole("button", { name: "重新載入 PDF", exact: true }),
     ).toBeVisible();

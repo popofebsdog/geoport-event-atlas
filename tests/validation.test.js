@@ -21,7 +21,7 @@ test("rejects active URL schemes, credentials, malformed dates and oversized tex
   for (const url of [
     "javascript:alert(1)",
     "data:text/html,hi",
-    "http://example.com",
+    "http://user:pass@example.com",
     "https://user:pass@example.com",
   ])
     assert.throws(() => validateEvent({ ...event, url }));

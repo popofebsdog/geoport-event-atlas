@@ -1,6 +1,6 @@
 import { enterEditMode } from "./support/records";
 import { historyCard } from "./support/records";
-import { fillRecordDate } from "./support/forms";
+import { fillRecordDate, recordStep } from "./support/forms";
 import { API_BASE, UI_ORIGIN } from "./support/api";
 import { openAnnotations } from "./support/maps";
 import { test, expect } from "@playwright/test";
@@ -199,7 +199,7 @@ test("overview and project maps are separate, deep links survive reload and hist
     await page
       .getByRole("button", { name: "＋ 新增事件", exact: true })
       .click();
-    await page.getByLabel("事件名稱", { exact: true }).fill("不應留下的草稿");
+    await page.getByLabel("標題", { exact: true }).fill("不應留下的草稿");
     await page.goBack();
     await expect(page.locator("dialog[open]")).toHaveCount(0);
     await expect(page.locator("#overview-map")).toBeVisible();
@@ -288,8 +288,9 @@ test("a delayed event save does not navigate back or insert its record into anot
     await page
       .getByRole("button", { name: "＋ 新增事件", exact: true })
       .click();
-    await page.getByLabel("事件名稱", { exact: true }).fill("留在 A 的事件");
+    await page.getByLabel("標題", { exact: true }).fill("留在 A 的事件");
     await fillRecordDate(page, "2026-11-19T15:00");
+    await recordStep(page.locator("dialog[open]"),3);
     await page
       .locator("dialog[open]")
       .getByLabel("管理員金鑰", { exact: true })
@@ -365,6 +366,9 @@ test("photos being prepared in one project cannot enter a new form after navigat
       c.getContext("2d").fillRect(0, 0, 40, 30);
       return c.toDataURL().split(",")[1];
     });
+    await page.getByLabel("標題", {exact:true}).fill("待處理照片的草稿");
+    await recordStep(page.locator("dialog[open]"),3);
+    await page.getByLabel("匯入類型", {exact:true}).selectOption("photos");
     await page.getByLabel("上傳照片（最多 5 張）").setInputFiles({
       name: "pending.png",
       mimeType: "image/png",
@@ -379,7 +383,12 @@ test("photos being prepared in one project cannot enter a new form after navigat
     await page
       .getByRole("button", { name: "＋ 新增事件", exact: true })
       .click();
-    await expect(page.getByLabel("所屬地區專案")).toHaveValue(projects[1].id);
+    await expect(page).toHaveURL(new RegExp(`/projects/${projects[1].id}$`));
+    await expect(page.getByRole("heading",{name:projects[1].name,exact:true})).toBeVisible();
+    await expect(page.getByLabel("所屬地區專案")).toHaveCount(0);
+    await page.getByLabel("標題", {exact:true}).fill("待處理照片的草稿");
+    await recordStep(page.locator("dialog[open]"),3);
+    await page.getByLabel("匯入類型", {exact:true}).selectOption("photos");
     await page.evaluate(() => window.releasePhotoPreparation());
     await expect(page.getByText("正在處理照片…")).toHaveCount(0);
     await expect(page.locator(".photo-thumbnails img")).toHaveCount(0);

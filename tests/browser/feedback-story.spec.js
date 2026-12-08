@@ -1,3 +1,4 @@
+import { mountComparison } from "./support/comparison";
 import { readRecord, selectRecordKind } from "./support/records";
 import { test, expect } from "@playwright/test";
 import { API_BASE, UI_ORIGIN } from "./support/api";
@@ -40,21 +41,13 @@ async function setup(page, project) {
   await page.route("**/services.arcgisonline.com/**", (r) => r.abort());
   await page.goto(`/#/projects/${project.id}`);
 }
-test("project photos compare in a common canvas with a reveal slider and reversible alignment", async ({
+test("standalone photo component compares supplied images in a common canvas with a reveal slider and reversible alignment", async ({
   page,
   request,
 }) => {
   const { project } = await seed(request);
   try {
-    await setup(page, project);
-    await readRecord(page, "圖資紀錄 1");
-    const reader = page.getByRole("dialog", { name: "事件網頁閱讀區" });
-    await reader.screenshot({ path: ".local/comparison-before.png" });
-    await reader.getByRole("button", { name: "照片比較", exact: true }).click();
-    const compare = reader.getByRole("region", {
-      name: "影像滑桿比較",
-      exact: true,
-    });
+    const compare = await mountComparison(page, project);
     await expect(compare).toBeVisible();
     await expect(compare.getByLabel("左側影像", { exact: true })).toHaveValue(
       /.+/,
@@ -66,6 +59,8 @@ test("project photos compare in a common canvas with a reveal slider and reversi
       after = compare.getByAltText("比較右圖", { exact: true });
     await expect(before).toBeVisible();
     await expect(after).toBeVisible();
+    for (const image of [before, after])
+      await expect.poll(() => image.evaluate(node => node.naturalWidth)).toBeGreaterThan(0);
     const initial = await after.boundingBox();
     expect(
       Math.abs(initial.width - (await before.boundingBox()).width),

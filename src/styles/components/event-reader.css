@@ -5,17 +5,29 @@
 .reader-tabs {
   flex-wrap: wrap;
 }
-.reader-comparison-pane {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 0.25rem;
-}
 .reader-description,
-.reader-source {
+.reader-source,
+.reader-media-description p {
   font-size: 18px;
   font-weight: 500;
   line-height: 1.8;
+}
+.reader-media-description {
+  max-height: min(160px, 20dvh);
+  overflow: auto;
+  color: var(--ink);
+  margin-block: 4px 8px;
+}
+.reader-media-description h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.reader-media-description p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .photo-slideshow {
   display: flex;
@@ -99,7 +111,11 @@
 }
 @media (max-width: 700px) {
   .reader-description,
-  .reader-source {
+  .reader-source,
+  .reader-media-description p {
     font-size: 17px;
+  }
+  .reader-media-description {
+    max-height: 64px;
   }
 }

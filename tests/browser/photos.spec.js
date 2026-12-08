@@ -5,7 +5,7 @@ import {
   enterEditMode,
   goGuide,
 } from "./support/records";
-import { fillRecordDate } from "./support/forms";
+import { fillRecordDate, recordStep } from "./support/forms";
 import { API_BASE, UI_ORIGIN } from "./support/api";
 import { test, expect } from "@playwright/test";
 const headers = {
@@ -31,11 +31,12 @@ test("upload photo without URL, view it, edit and remove it on desktop and mobil
     await page
       .getByRole("button", { name: "＋ 新增事件", exact: true })
       .click();
-    await fillRecordDate(page, "2026-09-13T14:07");
-    await page.getByLabel("事件名稱", { exact: true }).fill("梅花颱風強降雨");
+    await page.getByLabel("標題", { exact: true }).fill("梅花颱風強降雨");
     await page
-      .getByLabel("事件敘述", { exact: true })
+      .getByLabel("主敘述", { exact: true })
       .fill("直接放照片，無網址");
+    await fillRecordDate(page, "2026-09-13T14:07");
+    await recordStep(page.locator("dialog[open]"),3);
     const image = await page.evaluate(() => {
       const c = document.createElement("canvas");
       c.width = 40;
@@ -45,12 +46,13 @@ test("upload photo without URL, view it, edit and remove it on desktop and mobil
       ctx.fillRect(0, 0, 40, 30);
       return c.toDataURL("image/png").split(",")[1];
     });
+    await page.getByLabel("匯入類型", {exact:true}).selectOption("photos");
     await page.getByLabel("上傳照片（最多 5 張）").setInputFiles({
       name: "slope.png",
       mimeType: "image/png",
       buffer: Buffer.from(image, "base64"),
     });
-    await expect(page.getByAltText("照片 1 預覽")).toBeVisible();
+    await expect(page.getByAltText("附件 1 預覽")).toBeVisible();
     await page
       .locator("dialog[open]")
       .getByLabel("管理員金鑰", { exact: true })
@@ -78,8 +80,9 @@ test("upload photo without URL, view it, edit and remove it on desktop and mobil
     await page
       .getByRole("button", { name: "編輯事件：梅花颱風強降雨" })
       .click();
-    await expect(page.getByAltText("照片 1 預覽")).toBeVisible();
-    await page.getByRole("button", { name: "移除照片 1" }).click();
+    await recordStep(page.locator("dialog[open]"),3);
+    await expect(page.getByAltText("附件 1 預覽")).toBeVisible();
+    await page.getByRole("button", { name: "移除附件 1" }).click();
     await page.getByRole("button", { name: "儲存修改", exact: true }).click();
     await goGuide(page);
     await expect(historyCard(page, "梅花颱風強降雨")).not.toContainText(

@@ -1,3 +1,4 @@
+import { recordStep } from "./support/forms";
 import {
   readRecord,
   historyCard,
@@ -31,18 +32,18 @@ test("date-only and undated investigation records save HTTP links and original a
       .getByRole("button", { name: "＋ 新增事件", exact: true })
       .click();
     const form = page.locator("dialog[open]");
-    await expect(
-      form.getByLabel("日期（選填）", { exact: true }),
-    ).toBeVisible();
-    await form.getByLabel("資料分類", { exact: true }).selectOption("survey");
-    await form.getByLabel("事件名稱", { exact: true }).fill("只有日期的現調");
+    await form.getByLabel("主類型", { exact: true }).selectOption("survey");
+    await form.getByLabel("標題", { exact: true }).fill("只有日期的現調");
+    await recordStep(form,2);
     await form.getByLabel("日期（選填）", { exact: true }).fill("2026-12-03");
     await expect(
       form.getByLabel("時間（選填，臺灣 UTC+8）", { exact: true }),
     ).toHaveValue("");
+    await recordStep(form,3);
     await form
       .getByLabel("介紹網頁／圖片／雲端檔案網址（選填）")
       .fill("http://140.113.21.54/GeoSlop/trafficlight.html");
+    await form.getByLabel("匯入類型", {exact:true}).selectOption("photos");
     await form
       .getByLabel("上傳 GIF 動畫", { exact: true })
       .setInputFiles("tests/fixtures/two-frame.gif");
@@ -78,6 +79,7 @@ test("date-only and undated investigation records save HTTP links and original a
     await page
       .getByRole("button", { name: "編輯事件：只有日期的現調", exact: true })
       .click();
+    await recordStep(form,2);
     await expect(form.getByLabel("日期（選填）", { exact: true })).toHaveValue(
       "2026-12-03",
     );
@@ -85,6 +87,7 @@ test("date-only and undated investigation records save HTTP links and original a
       form.getByLabel("時間（選填，臺灣 UTC+8）", { exact: true }),
     ).toHaveValue("");
     await form.getByLabel("日期（選填）", { exact: true }).fill("");
+    await recordStep(form,3);
     await form.getByRole("button", { name: "儲存修改", exact: true }).click();
     await goGuide(page);
     await expect(card).toContainText("無日期");

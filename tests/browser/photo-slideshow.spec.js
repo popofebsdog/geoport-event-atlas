@@ -16,6 +16,8 @@ const photos = images.map(
   (bytes) => `data:image/png;base64,${bytes.toString("base64")}`,
 );
 
+const gif = "data:image/gif;base64," + (await readFile(new URL("../fixtures/two-frame.gif", import.meta.url))).toString("base64");
+
 const photoTest = test.extend({
   photoRecords: async ({ request }, use) => {
     const created = await request.post(`${API_BASE}/api/projects`, {
@@ -27,7 +29,7 @@ const photoTest = test.extend({
     try {
       const records = [];
       for (const [title, day, assets] of [
-        ["三張現場照片", "01", [photos[0], photos[1], photos[0]]],
+        ["三張現場照片", "01", [photos[0], photos[1], photos[0], gif]],
         ["單張後續照片", "02", [photos[1]]],
       ]) {
         const saved = await request.post(
@@ -169,7 +171,9 @@ photoTest(
     await page.evaluate(() => new Promise(requestAnimationFrame));
     await expect(reader.getByRole("alert")).toHaveCount(0);
     await expect(current).toBeVisible();
-    await reader.getByRole("button", { name: "照片比較", exact: true }).click();
+    await expect(reader.getByRole("button", { name: "照片比較", exact: true })).toHaveCount(0);
+    await reader.getByRole("button", { name: "GIF動畫（1）", exact: true }).click();
+    await expect(reader.getByAltText("三張現場照片・GIF動畫 1", {exact:true})).toBeVisible();
     await reader
       .getByRole("button", { name: "照片（3）", exact: true })
       .click();

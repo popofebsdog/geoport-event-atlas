@@ -1,4 +1,4 @@
-import { readRecord } from "./support/records";
+import { mountComparison } from "./support/comparison";
 import { test, expect } from "@playwright/test";
 import { API_BASE, UI_ORIGIN } from "./support/api.js";
 import { readFile } from "node:fs/promises";
@@ -45,15 +45,8 @@ async function seed(request, count = 2) {
   }
   return { project, events };
 }
-async function open(page, project, { beforeCompare } = {}) {
-  await page.route("**/tile.openstreetmap.org/**", (route) => route.abort());
-  await page.route("**/services.arcgisonline.com/**", (route) => route.abort());
-  await page.goto(`/#/projects/${project.id}`);
-  await readRecord(page, "事件影像");
-  const reader = page.getByRole("dialog", { name: "事件網頁閱讀區" });
-  await beforeCompare?.(reader);
-  await reader.getByRole("button", { name: "照片比較", exact: true }).click();
-  return reader.getByRole("region", { name: "影像滑桿比較", exact: true });
+async function open(page, project, options) {
+  return mountComparison(page, project, options);
 }
 async function remove(project) {
   await fetch(`${API_BASE}/api/projects/${project.id}`, {
@@ -62,7 +55,7 @@ async function remove(project) {
   });
 }
 
-test("comparison catalogs project photos across record kinds, reports failed media and retries original bytes", async ({
+test("standalone comparison accepts project still-photo props across record kinds, reports failed media and retries original bytes", async ({
   page,
   request,
 }) => {
@@ -71,7 +64,7 @@ test("comparison catalogs project photos across record kinds, reports failed med
     path = `**/api/photos/${right}`;
   try {
     await page.route(path, (route) => route.abort());
-    const compare = await open(page, project);
+    const compare = await open(page, project, { initialPhotoId: events[0].photos[0] });
     await expect(
       compare.getByLabel("左側影像", { exact: true }).locator("option"),
     ).toHaveCount(2);
@@ -142,6 +135,11 @@ test("comparison catalogs project photos across record kinds, reports failed med
     );
     await page.mouse.up();
     await expect(slider).toHaveValue("75");
+    await slider.focus();
+    await slider.press("Home");
+    await expect(slider).toHaveValue("0");
+    await slider.press("End");
+    await expect(slider).toHaveValue("100");
     await page.screenshot({ path: ".local/comparison-desktop.png" });
     await page.getByLabel("外觀", { exact: true }).selectOption("dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -251,7 +249,7 @@ test("comparison changing one photo resets alignment and keeps the unchanged sid
   }
 });
 
-test("comparison retry does not retain an unrelated error from the reader photo tab", async ({
+test("standalone comparison retry clears the failed left image while preserving the ready right image", async ({
   page,
   request,
 }) => {
@@ -259,16 +257,11 @@ test("comparison retry does not retain an unrelated error from the reader photo 
     path = `**/api/photos/${events[0].photos[0]}`;
   try {
     await page.route(path, (route) => route.abort());
-    const compare = await open(page, project, {
-      beforeCompare: async (reader) => {
-        await expect(
-          reader.getByText("照片載入失敗，請稍後重試。", { exact: true }),
-        ).toBeVisible();
-      },
-    });
+    const compare = await open(page, project, { initialPhotoId: events[0].photos[0] });
     await expect(
       compare.getByText("左側影像載入失敗", { exact: true }),
     ).toBeVisible();
+    await expect.poll(() => compare.getByAltText("比較右圖").evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
     await page.unroute(path);
     await compare
       .getByRole("button", { name: "重新載入影像", exact: true })
@@ -283,10 +276,42 @@ test("comparison retry does not retain an unrelated error from the reader photo 
           .evaluate((image) => image.naturalWidth),
       )
       .toBeGreaterThan(0);
+    await expect.poll(() => compare.getByAltText("比較右圖").evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
     await expect(
       page.getByText("照片載入失敗，請稍後重試。", { exact: true }),
     ).toHaveCount(0);
   } finally {
     await remove(project);
   }
+});
+
+test("standalone comparison filters supplied GIF, unknown and TIFF props without requesting their bytes", async ({ page, request }) => {
+  const { project } = await seed(request);
+  try {
+    const gif = await readFile(new URL("../fixtures/two-frame.gif", import.meta.url));
+    const response = await request.post(`${API_BASE}/api/projects/${project.id}/events`, {
+      headers,
+      data: { title: "獨立GIF", description: "動畫不作靜態比較", occurred_at: null, date_precision: "none",
+        photos: ["data:image/gif;base64," + gif.toString("base64")] },
+    });
+    expect(response.status()).toBe(201);
+    const animation = await response.json();
+    const forbiddenRequests = [];
+    page.on("request", request => {
+      if (request.url().includes(animation.photos[0]) || /comparison-(unknown|tiff)/.test(request.url()))
+        forbiddenRequests.push(request.url());
+    });
+    const compare = await mountComparison(page, project, { extraPhotos: [
+      { id: "unknown", mime: null, src: "/comparison-unknown", label: "缺少MIME" },
+      { id: "tiff", mime: "image/tiff", src: "/comparison-tiff", label: "不開放TIFF" },
+    ] });
+    for (const label of ["左側影像", "右側影像"]) {
+      await expect(compare.getByLabel(label, { exact: true }).locator("option")).toHaveCount(2);
+      for (const id of [animation.photos[0], "unknown", "tiff"])
+        await expect(compare.getByLabel(label, { exact: true }).locator(`option[value="${id}"]`)).toHaveCount(0);
+    }
+    await expect(compare.locator(".comparison-canvas")).toHaveAttribute("aria-busy", "false");
+    expect(forbiddenRequests).toEqual([]);
+    await expect(compare.getByText(/未經地理配準/)).toBeVisible();
+  } finally { await remove(project); }
 });

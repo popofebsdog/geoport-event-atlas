@@ -1,3 +1,4 @@
+import { recordStep } from "./support/forms";
 import { test, expect } from "@playwright/test";
 import { API_BASE, UI_ORIGIN } from "./support/api";
 import { readRecord, showHistoryEntries } from "./support/records";
@@ -49,17 +50,17 @@ modeTest(
     });
     const form = await open(page, project);
     await form
-      .getByLabel("事件名稱", { exact: true })
+      .getByLabel("標題", { exact: true })
       .fill("尚未公開的現場草稿");
     await form
-      .getByLabel("事件敘述", { exact: true })
+      .getByLabel("主敘述", { exact: true })
       .fill("取消之前必須保留原始內容。");
     await expect(mode(page, "導覽模式")).toBeDisabled();
     await expect(mode(page, "新增模式")).toBeDisabled();
-    await expect(form.getByLabel("事件名稱", { exact: true })).toHaveValue(
+    await expect(form.getByLabel("標題", { exact: true })).toHaveValue(
       "尚未公開的現場草稿",
     );
-    await expect(form.getByLabel("事件敘述", { exact: true })).toHaveValue(
+    await expect(form.getByLabel("主敘述", { exact: true })).toHaveValue(
       "取消之前必須保留原始內容。",
     );
     await form.getByRole("button", { name: "關閉表單", exact: true }).click();
@@ -100,11 +101,12 @@ modeTest(
       });
       const form = await open(page, project);
       await form
-        .getByLabel("事件名稱", { exact: true })
+        .getByLabel("標題", { exact: true })
         .fill("保存後可導覽的紀錄");
       await form
-        .getByLabel("事件敘述", { exact: true })
+        .getByLabel("主敘述", { exact: true })
         .fill("等待實際儲存回應，不丟草稿。");
+      await recordStep(form,3);
       await form
         .getByLabel("管理員金鑰", { exact: true })
         .fill("local-development-only-not-for-production");
@@ -121,9 +123,9 @@ modeTest(
       await expect(
         form.getByRole("button", { name: "關閉表單", exact: true }),
       ).toBeDisabled();
-      await expect(form.getByLabel("事件名稱", { exact: true })).toHaveValue(
-        "保存後可導覽的紀錄",
-      );
+      await expect(form.getByRole("button",{name:"上一步",exact:true})).toBeDisabled();
+      await expect(form.locator(".record-steps [aria-current=step]")).toContainText("3");
+      expect((await page.request.get(`${API_BASE}/api/projects/${project.id}/events`).then(r=>r.json())).items[0].title).toBe("保存後可導覽的紀錄");
       release();
       await expect(form).toHaveCount(0);
       await expect(mode(page, "導覽模式")).toBeEnabled();

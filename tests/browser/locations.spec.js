@@ -1,6 +1,6 @@
 import { enterEditMode } from "./support/records";
 import { readRecord, historyCard } from "./support/records";
-import { fillRecordDate } from "./support/forms";
+import { fillRecordDate, recordStep } from "./support/forms";
 import { API_BASE, UI_ORIGIN } from "./support/api";
 import { test, expect } from "@playwright/test";
 const headers = {
@@ -31,22 +31,23 @@ test("regions stay projects; station observations are coordinate-bearing events 
     await page
       .getByRole("button", { name: "＋ 新增事件", exact: true })
       .click();
-    await expect(page.getByLabel("所屬地區專案")).toBeVisible();
+    await expect(page.getByLabel("所屬地區專案")).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/projects/${project.id}$`));
+    await page.getByLabel("標題", {exact:true}).fill("有座標的雨量站事件");
+    await recordStep(page.locator("dialog[open]"),2);
     await expect(page.getByLabel("緯度 Latitude")).toHaveValue("24");
-    await page
-      .locator("dialog[open]")
-      .getByLabel("管理員金鑰", { exact: true })
-      .fill("local-development-only-not-for-production");
     await page.getByLabel("緯度 Latitude").fill("24.91");
     await page.getByLabel("經度 Longitude").fill("121.44");
     await fillRecordDate(page, "2026-11-19T20:00");
-    await page
-      .getByLabel("事件名稱", { exact: true })
-      .fill("有座標的雨量站事件");
     await expect(
       page.locator("dialog[open]").getByLabel("事件類型"),
     ).toHaveCount(0);
     await page.getByLabel("資料來源（選填）").fill("自建站現地調查");
+    await recordStep(page.locator("dialog[open]"),3);
+    await page
+      .locator("dialog[open]")
+      .getByLabel("管理員金鑰", { exact: true })
+      .fill("local-development-only-not-for-production");
     await page
       .getByLabel("介紹網頁／圖片／雲端檔案網址（選填）")
       .fill("https://den.ncdr.nat.gov.tw/");
@@ -90,14 +91,16 @@ test("regions stay projects; station observations are coordinate-bearing events 
     await expect(
       page.getByRole("heading", { name: "新增時間軸事件" }),
     ).toBeVisible();
+    await page.getByLabel("標題", { exact: true }).fill("地圖選點事件");
+    await recordStep(page.locator("dialog[open]"),2);
     const pickedLat = await page.getByLabel("緯度 Latitude").inputValue();
     const pickedLng = await page.getByLabel("經度 Longitude").inputValue();
-    await expect(page.getByLabel("所屬地區專案")).toBeDisabled();
-    await expect(page.getByLabel("所屬地區專案")).toHaveValue(project.id);
+    await expect(page.getByLabel("所屬地區專案")).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/projects/${project.id}$`));
     await expect(page.getByLabel("緯度 Latitude")).toHaveValue(pickedLat);
     await expect(page.getByLabel("經度 Longitude")).toHaveValue(pickedLng);
     await fillRecordDate(page, "2026-11-19T21:00");
-    await page.getByLabel("事件名稱", { exact: true }).fill("地圖選點事件");
+    await recordStep(page.locator("dialog[open]"),3);
     await page.getByRole("button", { name: "儲存並公開", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "地圖選點事件", exact: true }),
@@ -105,6 +108,7 @@ test("regions stay projects; station observations are coordinate-bearing events 
     const data = await request
       .get(`${API_BASE}/api/projects/${project.id}/events`)
       .then((r) => r.json());
+    expect(data.items[0].project_id).toBe(project.id);
     expect(data.items[0].lat).toBe(Number(pickedLat));
     expect(data.items[0].lng).toBe(Number(pickedLng));
     await page.screenshot({ path: "test-results/workbench-desktop.png" });

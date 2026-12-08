@@ -73,6 +73,8 @@ export function useAtlasWorkspace() {
     category = ref("other"),
     source = ref(""),
     description = ref(""),
+    mediaDescription = ref(""),
+    importMethod = ref("url"),
     date = ref(""),
     url = ref(""),
     activeEvent = ref(null);
@@ -82,6 +84,8 @@ export function useAtlasWorkspace() {
   let readingCameraRecordId = "";
   const photos = ref([]),
     photoBusy = ref(false);
+  const retryPending = ref(false);
+  let pendingSubmission = null;
   let formGeneration = 0;
   const photoSource = (photo) =>
     photo.startsWith("data:") ? photo : photoUrl(photo);
@@ -648,6 +652,8 @@ export function useAtlasWorkspace() {
   function openForm(kind) {
     if (busy.value || (selectedId.value && workspaceMode.value !== "edit")) return;
     formGeneration++;
+    pendingSubmission = null;
+    retryPending.value = false;
     photoBusy.value = false;
     editingId.value = "";
     formKind.value = kind;
@@ -655,6 +661,8 @@ export function useAtlasWorkspace() {
     token.value = "";
     challengeKey.value++;
     notice.value = "";
+    mediaDescription.value = "";
+    importMethod.value = "url";
     if (formKind.value === "project") {
       name.value = "";
     } else {
@@ -691,10 +699,18 @@ export function useAtlasWorkspace() {
       lng.value = record.lng ?? selected.value.lng;
       title.value = record.title;
       description.value = record.description;
+      mediaDescription.value = record.media_description || "";
       url.value = record.url;
       category.value = record.category || "other";
       source.value = record.source || "";
       photos.value = [...(record.photos || [])];
+      importMethod.value = photos.value.length
+        ? "photos"
+        : record.url
+          ? "url"
+          : mediaDescription.value
+            ? "photos"
+            : "url";
       recordKind.value = recordKindOf(record);
       if (!record.occurred_at || record.date_precision === "none") {
         date.value = "";
@@ -770,11 +786,13 @@ export function useAtlasWorkspace() {
   }
   function cleanForm() {
     formGeneration++;
+    pendingSubmission = null;
+    retryPending.value = false;
     photoBusy.value = false;
     photos.value = [];
-    previewMap?.remove();
-    previewMap = null;
-    coordinatePreview.value = null;
+    mediaDescription.value = "";
+    importMethod.value = "url";
+    clearCoordinatePreview();
     formKind.value = "";
     if (draftMarker) {
       draftMarker.remove();
@@ -802,6 +820,26 @@ export function useAtlasWorkspace() {
     )
       throw new Error("座標無效");
     return { lat: y, lng: x };
+  }
+  function clearCoordinatePreview() {
+    previewMap?.remove();
+    previewMap = null;
+    coordinatePreview.value = null;
+  }
+  function validateRecordLocation() {
+    notice.value = "";
+    try {
+      if (time.value && !date.value)
+        throw new Error("填寫時間前請先選擇日期，或將時間留白。");
+      const inherit = crs.value === "wgs84"
+        ? lat.value === "" && lng.value === ""
+        : east.value === "" && north.value === "";
+      if (!inherit) coordinates();
+      return true;
+    } catch (error) {
+      notice.value = error.message;
+      return false;
+    }
   }
   async function locateCoordinates() {
     notice.value = "";
@@ -831,13 +869,15 @@ export function useAtlasWorkspace() {
     }
   }
   watch([lat, lng, east, north, crs], () => {
-    previewMap?.remove();
-    previewMap = null;
-    coordinatePreview.value = null;
+    clearCoordinatePreview();
   });
   async function save() {
+    if (busy.value || photoBusy.value) return;
     const fromRoute = selectedId.value,
-      targetProjectId = eventProjectId.value;
+      targetProjectId = eventProjectId.value,
+      formVersion = formGeneration,
+      wasUncertain = retryPending.value;
+    let submittedRecord = false;
     busy.value = true;
     notice.value = "";
     try {
@@ -861,48 +901,53 @@ export function useAtlasWorkspace() {
         else projects.value.push(p);
         if (selectedId.value === fromRoute && !editingId.value) await choose(p);
       } else {
-        // datetime-local is explicitly Taiwan time, independent of the visitor's time zone.
-        if (time.value && !date.value)
-          throw new Error("填寫時間前請先選擇日期，或將時間留白。");
-        const date_precision = !date.value
-          ? "none"
-          : time.value
-            ? "datetime"
-            : "date";
-        const occurred_at =
-          date_precision === "none"
-            ? null
-            : date_precision === "date"
-              ? date.value
-              : new Date(`${date.value}T${time.value}:00+08:00`).toISOString();
-        if (!targetProjectId) throw new Error("請先建立並選擇地區專案");
-        const saved = await api(
-          editingId.value
-            ? `/events/${editingId.value}`
-            : `/projects/${targetProjectId}/events`,
-          {
+        if (!pendingSubmission) {
+          // The logical payload is fixed before the first attempt. A lost reply
+          // must replay this operation, even if another part of the app changes.
+          if (time.value && !date.value)
+            throw new Error("填寫時間前請先選擇日期，或將時間留白。");
+          const date_precision = !date.value ? "none" : time.value ? "datetime" : "date";
+          const occurred_at = date_precision === "none" ? null : date_precision === "date"
+            ? date.value : new Date(`${date.value}T${time.value}:00+08:00`).toISOString();
+          if (!targetProjectId) throw new Error("請先建立並選擇地區專案");
+          pendingSubmission = {
+            id: crypto.randomUUID(),
             method: editingId.value ? "PUT" : "POST",
-            headers: { Authorization: `Bearer ${adminKey.value}` },
-            body: JSON.stringify({
+            path: editingId.value ? `/events/${editingId.value}` : `/projects/${targetProjectId}/events`,
+            projectId: targetProjectId,
+            body: Object.freeze({
               title: title.value,
-              ...((crs.value === "wgs84" &&
-                lat.value === "" &&
-                lng.value === "") ||
-              (crs.value === "twd97" && east.value === "" && north.value === "")
-                ? { lat: null, lng: null }
-                : coordinates()),
+              ...((crs.value === "wgs84" && lat.value === "" && lng.value === "") ||
+                  (crs.value === "twd97" && east.value === "" && north.value === "")
+                ? { lat: null, lng: null } : coordinates()),
               category: category.value,
               source: source.value,
               description: description.value,
+              ...(importMethod.value === "photos" || photos.value.length
+                ? { media_description: mediaDescription.value } : {}),
               occurred_at,
               date_precision,
               record_kind: recordKind.value,
               url: url.value,
-              photos: photos.value,
-              token: token.value,
+              photos: Object.freeze([...photos.value]),
             }),
-          },
-        );
+          };
+        }
+        const operation = pendingSubmission;
+        submittedRecord = true;
+        const saved = await api(operation.path, {
+          method: operation.method,
+          headers: { Authorization: `Bearer ${adminKey.value}` },
+          body: JSON.stringify({
+            ...operation.body,
+            submission_id: operation.id,
+            // A receipt identifies the content, never its one-use verification.
+            token: token.value,
+          }),
+        });
+        if (!saved || typeof saved.id !== "string" || !saved.id ||
+            saved.project_id !== operation.projectId)
+          throw new Error("無法確認保存結果，請重試");
         if (selectedId.value === saved.project_id) {
           generation++;
           events.value = [
@@ -917,9 +962,18 @@ export function useAtlasWorkspace() {
           if (wasReading) view(saved);
         }
       }
+      pendingSubmission = null;
+      retryPending.value = false;
       dialog.value.close();
       error.value = "";
     } catch (e) {
+      if (submittedRecord && formVersion === formGeneration) {
+        const definitelyRejected = [400, 401, 403, 404, 405, 413, 415, 422].includes(e.status);
+        if (definitelyRejected && !wasUncertain) {
+          pendingSubmission = null;
+          retryPending.value = false;
+        } else retryPending.value = true;
+      }
       if (selectedId.value === fromRoute) notice.value = e.message;
       token.value = "";
       challengeKey.value++;
@@ -1096,12 +1150,15 @@ export function useAtlasWorkspace() {
     category,
     source,
     description,
+    mediaDescription,
+    importMethod,
     date,
     url,
     activeEvent,
     readerWide,
     photos,
     photoBusy,
+    retryPending,
     photoSource,
     selectPhotos,
     editingId,
@@ -1142,6 +1199,8 @@ export function useAtlasWorkspace() {
     closeForm,
     cleanForm,
     locateCoordinates,
+    validateRecordLocation,
+    clearCoordinatePreview,
     save,
     view,
     askExport,

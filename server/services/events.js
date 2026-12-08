@@ -1,4 +1,5 @@
 import { photoStatements, eventSelect, eventRow } from "../photos.js";
+import { eventBatch } from "./submissions.js";
 export async function listEvents(db, projectId, offset) {
   const { results } = await db
     .prepare(
@@ -15,12 +16,12 @@ export async function listEvents(db, projectId, offset) {
 export function findEvent(db, id) {
   return db.prepare("SELECT * FROM events WHERE id=?").bind(id).first();
 }
-export async function createEvent(db, projectId, fields, photos) {
+export async function createEvent(db, projectId, fields, photos, submission) {
   const id = crypto.randomUUID(),
     now = new Date().toISOString();
   const insert = db
     .prepare(
-      "INSERT INTO events (id,project_id,title,description,occurred_at,url,created_at,lat,lng,category,source,updated_at,record_kind,date_precision) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+      "INSERT INTO events (id,project_id,title,description,occurred_at,url,created_at,lat,lng,category,source,updated_at,record_kind,date_precision,media_description) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     )
     .bind(
       id,
@@ -37,8 +38,10 @@ export async function createEvent(db, projectId, fields, photos) {
       now,
       fields.record_kind,
       fields.date_precision,
+      fields.media_description,
     );
-  await db.batch([insert, ...(await photoStatements(db, id, photos))]);
+  const { replay } = await eventBatch(db, [insert, ...(await photoStatements(db, id, photos))], submission, id, 201);
+  if (replay) return replay.item;
   return {
     id,
     ...fields,
@@ -49,11 +52,11 @@ export async function createEvent(db, projectId, fields, photos) {
     created_at: now,
   };
 }
-export async function updateEvent(db, id, fields, provided, photos) {
+export async function updateEvent(db, id, fields, provided, photos, submission) {
   const photoOps = await photoStatements(db, id, photos);
   const update = db
     .prepare(
-      "UPDATE events SET title=?, description=?, occurred_at=?, url=?, lat=CASE WHEN ? THEN ? ELSE lat END, lng=CASE WHEN ? THEN ? ELSE lng END, category=CASE WHEN ? THEN ? ELSE category END, source=CASE WHEN ? THEN ? ELSE source END, record_kind=?, date_precision=?, updated_at=? WHERE id=?",
+      "UPDATE events SET title=?, description=?, occurred_at=?, url=?, lat=CASE WHEN ? THEN ? ELSE lat END, lng=CASE WHEN ? THEN ? ELSE lng END, category=CASE WHEN ? THEN ? ELSE category END, source=CASE WHEN ? THEN ? ELSE source END, record_kind=?, date_precision=?, media_description=CASE WHEN ? THEN ? ELSE media_description END, updated_at=? WHERE id=?",
     )
     .bind(
       fields.title,
@@ -70,10 +73,14 @@ export async function updateEvent(db, id, fields, provided, photos) {
       fields.source,
       fields.record_kind,
       fields.date_precision,
+      provided.media_description ? 1 : 0,
+      fields.media_description,
       new Date().toISOString(),
       id,
     );
-  const [result] = await db.batch([update, ...photoOps]);
+  const { results, replay } = await eventBatch(db, [update, ...photoOps], submission, id, 200);
+  if (replay) return replay.item;
+  const [result] = results;
   if (!result.meta.changes) return null;
   return eventRow(
     await db

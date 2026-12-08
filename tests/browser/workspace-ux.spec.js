@@ -1,3 +1,4 @@
+import { recordStep } from "./support/forms";
 import {
   readRecord,
   selectRecordKind,
@@ -399,8 +400,10 @@ test("record forms and timeline use record kinds and dates without the legacy ev
   const form = page.locator("dialog[open]");
   await expect(form.getByLabel("事件類型", { exact: true })).toHaveCount(0);
   await expect(
-    form.getByLabel("資料分類", { exact: true }).locator("option"),
+    form.getByLabel("主類型", { exact: true }).locator("option"),
   ).toHaveCount(4);
+  await form.getByLabel("標題", {exact:true}).fill("日期欄位驗收");
+  await recordStep(form,2);
   await expect(form.getByLabel("日期（選填）", { exact: true })).toBeVisible();
 });
 

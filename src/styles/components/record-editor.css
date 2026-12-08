@@ -1,0 +1,55 @@
+.record-import {
+  padding-block: 8px;
+}
+.record-import textarea {
+  white-space: pre-wrap;
+}
+.record-import-method {
+  margin-bottom: 16px;
+}
+.record-import-method > label {
+  margin-bottom: 8px;
+}
+.record-import-method > select {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--surface);
+  font-size: 16px;
+  font-weight: 400;
+  min-width: 0;
+}
+.record-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 16px 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+.record-steps li { display: flex; align-items: center; gap: 4px; }
+.record-steps li[aria-current="step"] { color: var(--accent); font-weight: 600; }
+.record-steps span { flex-shrink: 0; }
+.record-step-heading { margin: 16px 0; font-size: 18px; line-height: 26px; font-weight: 600; }
+.record-step-fields {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.record-save-status {
+  margin-block: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 22px;
+}

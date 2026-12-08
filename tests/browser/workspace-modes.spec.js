@@ -163,10 +163,10 @@ test("an open form disables both mode switches and retains its draft until cance
   await mode(page, "新增模式").click();
   await page.getByRole("button", { name: "＋ 新增事件", exact: true }).click();
   const form = page.locator("dialog[open]");
-  await form.getByLabel("事件名稱", { exact: true }).fill("尚未提交的草稿");
+  await form.getByLabel("標題", { exact: true }).fill("尚未提交的草稿");
   await expect(mode(page, "導覽模式")).toBeDisabled();
   await expect(mode(page, "新增模式")).toBeDisabled();
-  await expect(form.getByLabel("事件名稱", { exact: true })).toHaveValue(
+  await expect(form.getByLabel("標題", { exact: true })).toHaveValue(
     "尚未提交的草稿",
   );
   await form.getByRole("button", { name: "關閉表單", exact: true }).click();

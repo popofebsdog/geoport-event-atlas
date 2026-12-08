@@ -20,7 +20,7 @@ async function tiles(page) {
   await page.route("**/services.arcgisonline.com/**", r => r.abort());
 }
 
-test("photos and GIF use separate readers; only confirmed project photos can enter comparison", async ({page, request}) => {
+test("photos and GIF use separate display readers without an ordinary-photo comparison entry", async ({page, request}) => {
   const {project, records} = await seed(request), heads = [];
   page.on("request", r => { if(r.method() === "HEAD" && /\/api\/photos\//.test(r.url())) heads.push(r.url()); });
   try {
@@ -36,11 +36,8 @@ test("photos and GIF use separate readers; only confirmed project photos can ent
     await reader.getByRole("button", { name: "GIF動畫（1）", exact: true }).click();
     await expect(reader.getByAltText("混合媒體・GIF動畫 1", {exact:true})).toHaveAttribute("src", new RegExp(records[0].photos[1]));
     await expect(reader.locator(".reader-photo-pane")).toHaveCount(0);
-    await reader.getByRole("button", { name: "照片比較", exact: true }).click();
-    const compare = reader.getByRole("region", {name:"影像滑桿比較",exact:true});
-    await expect(compare.getByLabel("左側影像", {exact:true}).locator("option")).toHaveCount(2);
-    await expect(compare.getByLabel("左側影像", {exact:true})).not.toContainText("純GIF動畫");
-    await expect(compare.locator(`img[src*="${records[0].photos[1]}"]`)).toHaveCount(0);
+    await expect(reader.getByRole("button", { name: "照片比較", exact: true })).toHaveCount(0);
+    await expect(reader.getByRole("region", {name:"影像滑桿比較",exact:true})).toHaveCount(0);
     await readRecord(page, "純GIF動畫");
     await expect(reader.getByRole("button", { name: "照片比較", exact: true })).toHaveCount(0);
     await expect(reader.getByAltText("純GIF動畫・GIF動畫 1", {exact:true})).toBeVisible();

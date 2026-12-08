@@ -1,3 +1,4 @@
+import { recordStep } from "./support/forms";
 import {
   readRecord,
   selectRecordKind,
@@ -153,8 +154,9 @@ test("creating from All saves a real kind and retains the combined view", async 
   await enterEditMode(page);
   await page.getByRole("button", { name: "＋ 新增紀錄", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("資料分類", { exact: true }).selectOption("research");
-  await dialog.getByLabel("事件名稱", { exact: true }).fill("新增研判資料");
+  await dialog.getByLabel("主類型", { exact: true }).selectOption("research");
+  await dialog.getByLabel("標題", { exact: true }).fill("新增研判資料");
+  await recordStep(dialog,3);
   await dialog
     .getByLabel("管理員金鑰", { exact: true })
     .fill("test-fixture-key");
@@ -187,7 +189,7 @@ test("All is a view only; adding a record offers a valid kind and mobile keeps A
   await enterEditMode(page);
   await page.getByRole("button", { name: "＋ 新增紀錄", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  const kind = dialog.getByLabel("資料分類", { exact: true });
+  const kind = dialog.getByLabel("主類型", { exact: true });
   await expect(kind).toHaveValue("event");
   await expect(kind.locator("option")).toHaveCount(4);
   await page.getByRole("button", { name: "取消", exact: true }).click();

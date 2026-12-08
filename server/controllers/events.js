@@ -8,6 +8,7 @@ import {
 } from "../middleware/auth.js";
 import { projectExists } from "../services/projects.js";
 import * as events from "../services/events.js";
+import { submissionIdentity, replaySubmission } from "../services/submissions.js";
 export async function list({ env, url, json, params }) {
   return json(
     await events.listEvents(env.DB, params.projectId, pageOffset(url)),
@@ -16,8 +17,11 @@ export async function list({ env, url, json, params }) {
 export async function create(context) {
   requireAdmin(context);
   requireSubmissionOrigin(context);
-  const body = await readJSON(context.request, 7050000),
-    fields = validateEvent(body),
+  const body = await readJSON(context.request, 7050000);
+  const submission = await submissionIdentity(body, context.request.method, context.url.pathname);
+  const replay = await replaySubmission(context.env.DB, submission);
+  if (replay) return context.json(replay.item, replay.status);
+  const fields = validateEvent(body),
     photos = validatePhotos(body.photos);
   if (!(await projectExists(context.env.DB, context.params.projectId)))
     return context.json({ error: "地區不存在" }, 404);
@@ -28,6 +32,7 @@ export async function create(context) {
       context.params.projectId,
       fields,
       photos,
+      submission,
     ),
     201,
   );
@@ -35,13 +40,17 @@ export async function create(context) {
 export async function update(context) {
   requireAdmin(context);
   const body = await readJSON(context.request, 7050000);
+  if (Object.hasOwn(body, "submission_id")) requireSubmissionOrigin(context);
+  const submission = await submissionIdentity(body, context.request.method, context.url.pathname);
+  const replay = await replaySubmission(context.env.DB, submission);
+  if (replay) return context.json(replay.item, replay.status);
   const existing = await events.findEvent(context.env.DB, context.params.id);
   if (!existing)
     return context.json({ error: "紀錄已不存在，請重新整理" }, 404);
   const fields = validateEvent(body, existing),
     photos = validatePhotos(body.photos);
   const provided = Object.fromEntries(
-    ["lat", "lng", "category", "source"].map((key) => [
+    ["lat", "lng", "category", "source", "media_description"].map((key) => [
       key,
       body[key] !== undefined,
     ]),
@@ -52,6 +61,7 @@ export async function update(context) {
     fields,
     provided,
     photos,
+    submission,
   );
   return row
     ? context.json(row)

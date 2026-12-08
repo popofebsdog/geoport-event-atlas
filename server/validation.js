@@ -1,5 +1,10 @@
 import { EVENT_TYPES, RECORD_KINDS, recordKind } from "../shared/records.js";
 export class InputError extends Error {}
+export function validateSubmissionId(value) {
+  if (typeof value !== "string" || !/^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i.test(value))
+    throw new InputError("保存識別無效，請重新開啟表單");
+  return value.toLowerCase();
+}
 export function text(value, label, max, optional = false) {
   if (
     typeof value !== "string" ||
@@ -29,6 +34,14 @@ export function validateProject(body) {
 export function validateEvent(body, existing) {
   const title = text(body.title, "事件名稱", 160);
   const description = text(body.description, "事件敘述", 5000, true);
+  const media_description = text(
+    Object.hasOwn(body, "media_description")
+      ? body.media_description
+      : (existing?.media_description ?? ""),
+    "匯入內容補充說明",
+    5000,
+    true,
+  );
   const category = body.category ?? "other";
   if (typeof category !== "string" || !Object.hasOwn(EVENT_TYPES, category))
     throw new InputError("事件類型無效");
@@ -109,6 +122,7 @@ export function validateEvent(body, existing) {
   return {
     title,
     description,
+    media_description,
     category,
     record_kind,
     date_precision,

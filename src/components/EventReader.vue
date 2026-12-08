@@ -15,14 +15,10 @@ import { RECORD_KINDS, recordKind } from "../../shared/records";
 import { splitStoredMedia } from "../../shared/photo-media.js";
 import EventTour from "./EventTour.vue";
 const PdfPreview = defineAsyncComponent(() => import("./PdfPreview.vue"));
-const ImageComparison = defineAsyncComponent(
-  () => import("./ImageComparison.vue"),
-);
 const {
   activeEvent,
   pendingEvent,
   historyEvents,
-  events,
   readerWide,
   readTourEvent,
   dateFormat,
@@ -100,15 +96,6 @@ const assetLabel = computed(() =>
     : readerTab.value === "media"
       ? "媒體"
       : "照片",
-);
-const comparisonPhotos = computed(() =>
-  events.value.flatMap((event) =>
-    splitStoredMedia(event).photos.map((photo, index) => ({
-      ...photo,
-      src: photoUrl(photo.id),
-      label: `${event.title}・照片 ${index + 1}・${dateFormat(event.occurred_at, event.date_precision)}`,
-    })),
-  ),
 );
 watch(readerTab, () => {
   mediaError.value = "";
@@ -273,10 +260,8 @@ onBeforeUnmount(() => {
       v-else
       class="reader"
       :class="{
-        'reader-text-only':
-          readerTab !== 'compare' &&
-          !hasReaderLink &&
-          !activeEvent.photos?.length,
+        'reader-text-only': !hasReaderLink && !activeEvent.photos?.length,
+        'reader-has-media-notes': !!activeEvent.media_description,
       }"
     >
       <header>
@@ -304,11 +289,23 @@ onBeforeUnmount(() => {
       </p>
       <details
         class="reader-event-info"
-        :open="!hasReaderLink && !activeEvent.photos?.length"
+        :open="
+          !!activeEvent.media_description ||
+          (!hasReaderLink && !activeEvent.photos?.length)
+        "
       >
         <summary>
           紀錄資料 · {{ RECORD_KINDS[recordKind(activeEvent)] }}
         </summary>
+        <section
+          v-if="activeEvent.media_description"
+          class="reader-media-description"
+          aria-label="匯入內容補充說明"
+          tabindex="0"
+        >
+          <h3>匯入內容補充說明</h3>
+          <p>{{ activeEvent.media_description }}</p>
+        </section>
         <p v-if="activeEvent.description" class="reader-description">
           {{ activeEvent.description }}
         </p>
@@ -362,29 +359,12 @@ onBeforeUnmount(() => {
         >
           媒體（{{ storedMedia.unknown.length }}）
         </button>
-        <button
-          v-if="storedMedia.photos.length"
-          :aria-pressed="readerTab === 'compare'"
-          @click="readerTab = 'compare'"
-        >
-          照片比較
-        </button>
       </div>
-      <p
-        v-if="mediaError && readerTab !== 'compare'"
-        role="alert"
-        class="error"
-      >
+      <p v-if="mediaError" role="alert" class="error">
         {{ mediaError }}
       </p>
-      <ImageComparison
-        v-if="readerTab === 'compare'"
-        class="reader-comparison-pane"
-        :photos="comparisonPhotos"
-        :initial-photo-id="storedMedia.photos[0]?.id || ''"
-      />
       <section
-        v-else-if="readerTab === 'photos'"
+        v-if="readerTab === 'photos'"
         class="reader-photo-pane photo-slideshow"
         role="region"
         aria-label="照片幻燈片"

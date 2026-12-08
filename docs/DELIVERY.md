@@ -14,6 +14,8 @@
 | 實際故障 | 網路斷線、伺服器已寫入後15秒逾時、雙擊重試唯一紀錄；五附件上限拒絕第六項且不丟原資料 |
 | 建置與公開候選審核 | 建置通過；無新套件、秘密設定／資料庫／備份不入公開內容 |
 
+發布前首次完整CI中，Node整套通過；Worker三項在PNG預覽準備階段超出原5秒檢查，但同次失敗截圖已正常出現附件。以真原生解碼完成後延後6秒精準重現RED，再同步等待檔案處理finally清空輸入、恢復可用且無錯誤，原預覽數量與bytes／token／防重斷言保留，控制案例GREEN。修正只限測試fixture，不改產品、全域逾時或skip；最終完整CI仍以Release附件為準。
+
 本機證據與限制見[精靈驗收](local-media-validation-2026-12-08.md)、[保存韌性驗收](media-save-resilience-validation-2026-12-08.md)。標準CI清單為273項、55檔，原有4項外部live opt-in略過維持；最終GitHub CI、合併commit、正式部署及移交ZIP雜湊以[本次Release驗證附件](cloud-release.md)記錄，不以上述本機結果代替。
 
 

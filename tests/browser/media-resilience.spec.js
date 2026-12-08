@@ -33,6 +33,16 @@ async function verify(form) {
   await challenge.click();
   await expect(challenge).toBeDisabled();
 }
+async function selectPreparedFile(form, label, file) {
+  const input = form.getByLabel(label, {exact:true});
+  await input.setInputFiles(file);
+  // selectPhotos finally clears the chosen file and releases photoBusy. Wait
+  // for that bounded phase before the unchanged five-second preview checks.
+  await expect(input, `附件處理完成後應清空檔案欄位：${file.name}`)
+    .toHaveValue("", {timeout:15000});
+  await expect(input).toBeEnabled();
+  await expect(form.getByRole("alert"), `附件處理不可失敗：${file.name}`).toHaveCount(0);
+}
 async function fixture(page, request) {
   // This spec supplies its own public test sitekey, independent of the CLI/CI
   // environment. Only the two public configuration reads are substituted;
@@ -88,9 +98,9 @@ async function fixture(page, request) {
   await recordStep(form,3);
   await form.getByLabel("介紹網頁／圖片／雲端檔案網址（選填）",{exact:true}).fill(contents.url);
   await form.getByLabel("匯入類型",{exact:true}).selectOption("photos");
-  await form.getByLabel("上傳照片（最多 5 張）",{exact:true}).setInputFiles({name:"field.png",mimeType:"image/png",buffer:png});
+  await selectPreparedFile(form,"上傳照片（最多 5 張）",{name:"field.png",mimeType:"image/png",buffer:png});
   await expect(form.locator(".photo-thumbnails figure")).toHaveCount(1);
-  await form.getByLabel("上傳 GIF 動畫",{exact:true}).setInputFiles({name:"field.gif",mimeType:"image/gif",buffer:gif});
+  await selectPreparedFile(form,"上傳 GIF 動畫",{name:"field.gif",mimeType:"image/gif",buffer:gif});
   await expect(form.locator(".photo-thumbnails figure")).toHaveCount(2);
   await form.getByLabel("匯入內容補充說明",{exact:true}).fill(contents.media_description);
   await form.getByLabel("管理員金鑰",{exact:true}).fill(key);
@@ -466,7 +476,7 @@ test("an edited record with a new file replays the same PUT after a lost respons
     await editor.getByLabel("主敘述",{exact:true}).fill(edited.description);
     await recordStep(editor,3);
     await editor.getByLabel("匯入內容補充說明",{exact:true}).fill(edited.media_description);
-    await editor.getByLabel("上傳照片（最多 5 張）",{exact:true}).setInputFiles({name:"new-field.png",mimeType:"image/png",buffer:png});
+    await selectPreparedFile(editor,"上傳照片（最多 5 張）",{name:"new-field.png",mimeType:"image/png",buffer:png});
     await expect(editor.locator(".photo-thumbnails figure")).toHaveCount(3);
     const previews=await editor.locator(".photo-thumbnails img").evaluateAll(nodes=>nodes.map(node=>node.src));
     let committed;

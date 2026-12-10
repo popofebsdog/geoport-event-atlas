@@ -1,13 +1,16 @@
 <script setup>
-import { ref, watch, onMounted, onBeforeUnmount, nextTick } from "vue";
+import { defineAsyncComponent, ref, shallowRef, watch, onMounted, onBeforeUnmount, nextTick } from "vue";
 import L from "leaflet";
 import MapLayers from "./MapLayers.vue";
 import { addZoomControls } from "../lib/mapControls";
 import { createMapZoom } from "../lib/mapZoom";
 import { useMapLayers } from "../composables/useMapLayers";
+const TerrainView = defineAsyncComponent(() => import("./TerrainView.vue"));
 const props = defineProps({ projects: Array, loading: Boolean, view: Object });
 const emit = defineEmits(["open", "create", "view"]);
 const mapEl = ref(null),
+  mapRef = shallowRef(null),
+  terrainMode = ref("2d"),
   adding = ref(false),
   listOpen = ref(true);
 const layers = useMapLayers();
@@ -20,6 +23,23 @@ const {
   retryExternalLayer,
 } = layers;
 let map, markers, zoomInput, removeZoomControls;
+function changeTerrainMode(mode) {
+  zoomInput?.cancel();
+  map?.stop();
+  adding.value = false;
+  terrainMode.value = mode;
+}
+function togglePicking() {
+  if (terrainMode.value === "3d") changeTerrainMode("2d");
+  adding.value = !adding.value;
+}
+watch(terrainMode, async (mode) => {
+  const instance = mapRef.value;
+  if (mode !== "2d" || !instance) return;
+  await nextTick();
+  if (mapRef.value === instance && instance.getContainer().isConnected)
+    instance.invalidateSize({ animate: false });
+});
 function showTaiwan() {
   zoomInput?.cancel();
   map.fitBounds(
@@ -93,7 +113,7 @@ watch(
 );
 watch(listOpen, async () => {
   await nextTick();
-  map?.invalidateSize();
+  map?.invalidateSize({ animate: false });
 });
 onMounted(() => {
   map = L.map(mapEl.value, {
@@ -124,8 +144,10 @@ onMounted(() => {
     }
   });
   map.on("moveend", rememberView);
+  mapRef.value = map;
 });
 onBeforeUnmount(() => {
+  mapRef.value = null;
   zoomInput?.destroy();
   removeZoomControls?.();
   layers.detach();
@@ -183,10 +205,20 @@ onBeforeUnmount(() => {
         </p>
       </nav>
     </aside>
-    <section class="map-panel overview-map-panel" aria-label="地區專案總覽地圖">
+    <section class="map-panel overview-map-panel" :class="{ 'terrain-active': terrainMode === '3d' }" aria-label="地區專案總覽地圖">
       <div id="overview-map" ref="mapEl"></div>
+      <TerrainView
+        v-if="terrainMode === '3d' && mapRef"
+        :map="mapRef"
+        :projects="projects"
+        :base-map="baseMap"
+        @select="emit('open', $event)"
+        @exit="changeTerrainMode('2d')"
+      />
       <MapLayers
         :model-value="baseMap"
+        :terrain-mode="terrainMode"
+        @update:terrain-mode="changeTerrainMode"
         :external-layers="externalLayers"
         @update:model-value="setBaseMap"
         @toggle-external="toggleExternalLayer"
@@ -197,7 +229,7 @@ onBeforeUnmount(() => {
         class="overview-map-create"
         :class="{ primary: adding }"
         :aria-pressed="adding"
-        @click="adding = !adding"
+        @click="togglePicking"
       >
         {{ adding ? "取消選點" : "點擊地圖建立專案" }}
       </button>

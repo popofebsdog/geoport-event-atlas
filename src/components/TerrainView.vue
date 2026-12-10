@@ -1,8 +1,9 @@
 <script setup>
-import { onMounted, onBeforeUnmount, ref, watch } from "vue";
+import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
 import {
   terrainStyle,
   terrainRecords,
+  terrainProjects,
   terrainAnnotations,
   terrainCamera,
   updateTerrainLayers,
@@ -13,12 +14,14 @@ import terrainWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url
 const props = defineProps({
   map: { type: Object, required: true },
   project: Object,
+  projects: Array,
   events: { type: Array, default: () => [] },
   features: { type: Array, default: () => [] },
   focusedEventId: String,
   baseMap: { type: String, default: "satellite" },
 });
 const emit = defineEmits(["select", "exit", "ready"]);
+const rows = computed(() => props.projects ?? props.events);
 const canvas = ref(null),
   state = ref("loading");
 let scene,
@@ -85,7 +88,7 @@ function toLeaflet() {
 }
 function syncData() {
   if (!scene || !loaded) return;
-  const records = terrainRecords(
+  const records = props.projects ? terrainProjects(props.projects) : terrainRecords(
     props.events,
     props.project,
     props.focusedEventId,
@@ -182,8 +185,8 @@ onMounted(async () => {
         const ids = new Set(
             event.features.map((feature) => feature.properties.id),
           ),
-          rows = props.events.filter((row) => ids.has(row.id));
-        const selected = rows.find((row) => row.id === props.focusedEventId) || rows[0];
+          matches = rows.value.filter((row) => ids.has(row.id));
+        const selected = matches.find((row) => row.id === props.focusedEventId) || matches[0];
         if (selected) emit("select", selected);
       });
     });
@@ -195,7 +198,7 @@ onMounted(async () => {
   }
 });
 watch(
-  () => [props.events, props.features, props.focusedEventId, props.project],
+  () => [props.events, props.projects, props.features, props.focusedEventId, props.project],
   syncData,
   { deep: true },
 );
@@ -260,17 +263,17 @@ onBeforeUnmount(() => {
       <button type="button" @click="emit('exit')">返回 2D 地圖</button>
     </div>
     <ul
-      v-if="state === 'ready'"
+      v-if="state === 'ready' && rows.length"
       class="terrain-keyboard-records"
-      aria-label="3D 紀錄選擇"
+      :aria-label="projects ? '3D 專案選擇' : '3D 紀錄選擇'"
     >
-      <li v-for="event in events" :key="event.id">
+      <li v-for="event in rows" :key="event.id">
         <button
           type="button"
-          :aria-label="`選取3D紀錄：${event.title}`"
+          :aria-label="projects ? `開啟3D專案：${event.name}` : `選取3D紀錄：${event.title}`"
           @click="emit('select', event)"
         >
-          {{ event.title }}
+          {{ projects ? event.name : event.title }}
         </button>
       </li>
     </ul>

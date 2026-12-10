@@ -1,5 +1,6 @@
 /* Keep Leaflet's measured size and camera while the real terrain scene owns input. */
-.project-map-canvas.terrain-active > #map {
+.project-map-canvas.terrain-active > #map,
+.overview-map-panel.terrain-active > #overview-map {
   visibility: hidden;
   pointer-events: none;
 }

@@ -4,6 +4,8 @@
 
 公開前端、API、原始碼及Release移交入口見[公開服務與維護流程](cloud-release.md)。發布結果以Release驗證附件為準；新資料庫不搬移原站或QA資料，管理員金鑰另走私密檔交接。
 
+2026-12-10後續修正：地區專案首頁的3D切換已接上真地形，並驗證原存正式管理金鑰仍有效；發布前測試詳見[3D與金鑰檢查](overview-terrain-verification-2026-12-10.md)。本次僅更新前端；實際部署版本、完整CI及線上驗收以[12月10日發布附件](https://github.com/popofebsdog/geoport-event-atlas/releases/tag/handoff-2026-12-10)為準。12月8日的移交封存包保留為舊版紀錄。
+
 ## 交付內容
 
 截至 2026-12-08，此 repository 是可獨立啟動的新專案，網站名稱為「GeoPORT 調查報告記事」。功能含臺灣總覽、事件／調查紀錄、三個地圖工具、標註 KML／KMZ、官方地質圖例與獨立劈理資料、照片／GIF 分區、PDF 與 DEM 3D。前端、獨立 CSS、Express 後端／Worker 相容入口、資料庫 migrations、測試、設定範例與部署文件納入交付。

@@ -190,6 +190,141 @@ async function open3d(page) {
   ).toHaveCount(0);
 }
 
+test("overview 3D mounts a real terrain scene with no projects and returns to painted 2D", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await terrainSources(page);
+  await page.goto("/#/");
+  await observeRealTerrain(page);
+  await open3d(page);
+  await waitForTerrain(page);
+  await expect(page.locator("#overview-map")).toHaveCSS("visibility", "hidden");
+  await expect(page.locator(".maplibregl-canvas")).toBeVisible();
+  expect(await page.evaluate(() => window.appTerrain.queryTerrainElevation(window.appTerrain.getCenter()))).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "地圖圖層", exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: "顯示地質圖圖層", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "關閉圖層選單", exact: true }).click();
+  await page.getByRole("button", { name: "返回 2D 地圖", exact: true }).click();
+  await expect(page.locator(".terrain-view")).toHaveCount(0);
+  await expect(page.locator("#overview-map")).toHaveCSS("visibility", "visible");
+  await expect(page.locator("#overview-map img.leaflet-tile-loaded").first()).toBeVisible();
+  expect(await page.locator("#overview-map img.leaflet-tile-loaded").first().evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.appTerrainRemovals)).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test("overview 3D project selection opens the project and releases the overview scene", async ({ page, request }) => {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const response = await request.post(API_BASE + "/api/projects", {
+    headers, data: { name: "首頁3D專案點", lat: 24.67, lng: 121.4 },
+  });
+  expect(response.status()).toBe(201);
+  const project = await response.json();
+  try {
+    await terrainSources(page);
+    await page.goto("/#/");
+    await observeRealTerrain(page);
+    await open3d(page);
+    await waitForTerrain(page);
+    await page.getByRole("button", { name: "開啟3D專案：首頁3D專案點", exact: true }).press("Enter");
+    await expect(page.getByRole("heading", { name: "首頁3D專案點", exact: true })).toBeVisible();
+    await expect(page.locator("#map")).toBeVisible();
+    await expect(page.locator(".terrain-view")).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => window.appTerrainRemovals)).toBe(1);
+    await page.getByRole("button", { name: "所有地區專案", exact: true }).click();
+    await open3d(page);
+    await waitForTerrain(page);
+    await page.evaluate(() => window.appTerrain.jumpTo({ center: [121.4, 24.67], zoom: 12 }));
+    await waitForTerrainIdle(page);
+    await expect.poll(() => page.evaluate(id => window.appTerrain.queryRenderedFeatures({ layers: ["records"] }).some(feature =>
+      feature.properties.id === id && feature.properties.color === "#1967d2" && feature.properties.icon === "project"), project.id)).toBe(true);
+    const point = await page.evaluate(() => {
+      const point = window.appTerrain.project([121.4, 24.67]);
+      return { x: point.x, y: point.y };
+    });
+    await page.locator(".maplibregl-canvas").click({ position: point });
+    await expect(page.getByRole("heading", { name: "首頁3D專案點", exact: true })).toBeVisible();
+    await expect(page.locator(".terrain-view")).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => window.appTerrainRemovals)).toBe(2);
+    expect(errors).toEqual([]);
+  } finally {
+    await request.delete(`${API_BASE}/api/projects/${project.id}`, { headers });
+  }
+});
+
+test("overview 3D unsupported devices can return to 2D and start picking a project", async ({ page }) => {
+  await terrainSources(page);
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+      return type.startsWith("webgl") ? null : original.call(this, type, ...args);
+    };
+  });
+  await page.goto("/#/");
+  await open3d(page);
+  await expect(page.getByText("此裝置不支援 3D 地形所需的 WebGL", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "點擊地圖建立專案", exact: true }).click();
+  await expect(page.locator(".terrain-view")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "取消選點", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "取消選點", exact: true }).click();
+});
+
+test("overview 3D mobile basemaps and repeated returns preserve the actual camera and painted tiles", async ({ page }) => {
+  test.setTimeout(60000);
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await terrainSources(page);
+  await page.goto("/#/");
+  await observeRealTerrain(page);
+  await page.getByRole("button", { name: "點擊地圖建立專案", exact: true }).click();
+  await open3d(page);
+  await waitForTerrain(page);
+  await expect(page.getByRole("button", { name: "點擊地圖建立專案", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await page.evaluate(() => window.appTerrain.jumpTo({ center: [121.4, 24.67], zoom: 12.25 }));
+  await waitForTerrain(page);
+  await waitForTerrainIdle(page);
+  await page.getByRole("button", { name: "地圖底圖", exact: true }).click();
+  await page.getByRole("radio", { name: "基本地圖", exact: true }).check();
+  await waitForTerrain(page);
+  expect(await page.evaluate(() => window.appTerrain.getStyle().sources[window.appTerrain.getLayer("imagery").source].attribution)).toContain("OpenStreetMap");
+  await page.getByRole("radio", { name: "衛星影像", exact: true }).check();
+  await waitForTerrain(page);
+  await page.getByRole("button", { name: "關閉底圖選單", exact: true }).click();
+  const beforeCollapse = await page.evaluate(() => window.appTerrain.getCenter().toArray());
+  await page.getByRole("button", { name: "收合專案清單", exact: true }).click();
+  await waitForTerrainIdle(page);
+  const collapseDrift = await page.evaluate(previous => {
+    const map = window.appTerrain, before = map.project(previous), after = map.project(map.getCenter());
+    return Math.hypot(before.x - after.x, before.y - after.y);
+  }, beforeCollapse);
+  expect(collapseDrift).toBeLessThanOrEqual(1);
+  await page.getByRole("button", { name: /顯示 \d+ 個專案/ }).click();
+  await waitForTerrainIdle(page);
+  for (let round = 0; round < 2; round++) {
+    const camera = await page.evaluate(() => ({ center: window.appTerrain.getCenter().toArray(), zoom: window.appTerrain.getZoom() }));
+    await page.getByRole("button", { name: "返回 2D 地圖", exact: true }).click();
+    await expect(page.locator("#overview-map")).toHaveCSS("visibility", "visible");
+    await expect(page.locator("#overview-map img.leaflet-tile-loaded").first()).toBeVisible();
+    await open3d(page);
+    await waitForTerrain(page);
+    await waitForTerrainIdle(page);
+    // Leaflet remeasures its rounded pixel origin after resize; preserve the
+    // painted location within one pixel, rather than a fractional metre.
+    const restored = await page.evaluate(previous => {
+      const map = window.appTerrain, before = map.project(previous.center), after = map.project(map.getCenter());
+      return { pixels: Math.hypot(before.x - after.x, before.y - after.y), zoom: map.getZoom() };
+    }, camera);
+    expect(restored.pixels).toBeLessThanOrEqual(1);
+    expect(restored.zoom).toBeCloseTo(camera.zoom, 5);
+  }
+  await page.getByRole("button", { name: "返回 2D 地圖", exact: true }).click();
+  await expect(page.locator(".terrain-view")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.appTerrainRemovals)).toBe(3);
+  expect(errors).toEqual([]);
+});
+
 async function expectPainted2d(page) {
   await expect(page.locator("#map")).toHaveClass(/leaflet-container/);
   await expect

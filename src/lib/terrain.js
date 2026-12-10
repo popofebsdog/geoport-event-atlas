@@ -30,6 +30,15 @@ export function terrainRecords(events, project, focusedEventId) {
   }) };
 }
 
+export function terrainProjects(projects) {
+  return { type: "FeatureCollection", features: projects.flatMap(project => {
+    const { lat, lng } = project;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 85 || Math.abs(lng) > 180) return [];
+    return [{ type: "Feature", geometry: { type: "Point", coordinates: [lng, lat] },
+      properties: { id: project.id, name: project.name, shape: "circle", color: "#1967d2", icon: "project", focused: false } }];
+  }) };
+}
+
 export function terrainAnnotations(features) {
   return { type: "FeatureCollection", features: features.map((feature, index) => ({
     type: "Feature", geometry: feature.geometry,

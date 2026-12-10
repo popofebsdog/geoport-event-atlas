@@ -43,3 +43,22 @@ test("terrain camera preserves ground scale between Leaflet 256 and MapLibre 512
   const leaflet = { getCenter: () => ({ lat: 24.67, lng: 121.4 }), getZoom: () => 13.5 };
   assert.deepEqual(terrain.terrainCamera(leaflet), { center: [121.4, 24.67], zoom: 12.5 });
 });
+
+test("overview terrain keeps project identities and names without classifying them as event records", () => {
+  assert.equal(typeof terrain.terrainProjects, "function");
+  const projects = [
+    { id: "region-a", name: "地區甲", lat: 24.67, lng: 121.4 },
+    { id: "region-b", name: "地區乙", lat: 24.68, lng: 121.41 },
+    { id: "bad", name: "無效位置", lat: NaN, lng: 181 },
+  ];
+  const data = terrain.terrainProjects(projects);
+  assert.equal(data.type, "FeatureCollection");
+  assert.deepEqual(data.features.map(row => row.properties.id), ["region-a", "region-b"]);
+  assert.deepEqual(data.features.map(row => row.properties.name), ["地區甲", "地區乙"]);
+  assert.deepEqual(data.features[0].geometry.coordinates, [121.4, 24.67]);
+  assert.equal(data.features[0].properties.shape, "circle");
+  assert.equal(data.features[0].properties.color, "#1967d2");
+  assert.equal(data.features[0].properties.kind, undefined);
+  assert.deepEqual(terrain.terrainProjects([]).features, []);
+  assert.equal(projects[0].title, undefined);
+});
